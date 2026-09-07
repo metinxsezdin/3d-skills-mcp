@@ -1,10 +1,17 @@
 ---
 name: speedtree-official
-description: Discover and invoke only capabilities exposed by the installed official SpeedTree runtime through the approved command hook.
+description: Route SpeedTree work through documented Modeler capabilities and verified asset exports.
 ---
 
-# SpeedTree official capability bridge
+# Official SpeedTree capabilities
 
-This skill is deliberately host-bound. It must report the exact provider, runtime version, PID, and HWND before any mutating action. The adapter may consume an operator-installed official SpeedTree command-hook DLL through `DCC_MCP_SPEEDTREE_COMMAND_HOOK_DLL`; it does not redistribute SpeedTree binaries, bypass licensing, or guess undocumented signatures.
+Use speedtree-discovery for installed content and preset inspection, and
+speedtree-export for the official standalone CLI. CLI exports do not require
+an attached GUI. They preserve input identity and produce an asset manifest
+for target adapter import/readback. Live in-process generator edits and queries
+remain unavailable until a supported vendor integration is implemented.
 
-Use the typed capability catalog and the native hook client when available. If no approved hook is installed, return `hook_unavailable` and direct the operator to configure the official integration. Do not fall back to generic computer-use or arbitrary script execution.
+Before UI observation or input, report provider=dcc-cua, runtime version,
+exact PID and HWND. Use only the project ui-control route with fresh binding.
+Do not fall back to generic computer use or undocumented process injection.
+Licensing and plugin changes require the corresponding operator workflow.
