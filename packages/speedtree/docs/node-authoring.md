@@ -22,7 +22,7 @@ provides a separate regeneration/export check for the resulting SPM.
 | Duplicate | Copy a generator with independent identity |
 | Connect / disconnect | Edit directed generator relationships with graph validation |
 | Rename | Change a generator's display name |
-| Set hidden | Change the stored generator visibility flag; live UI state is unaffected |
+| Set hidden | Change the stored generator visibility flag; a running Modeler shows it after `live_apply` or a reload |
 | Remove | Remove a generator; descendant removal must be explicit |
 | Set property | Edit an existing scalar or spline component by its observed name |
 | Save | Create a new SPM/STT while preserving unrecognized document content |

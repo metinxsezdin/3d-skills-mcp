@@ -4,20 +4,15 @@ from dcc_mcp_speedtree import live
 
 
 @skill_entry
-def main(process_id=None, settle_seconds=3.0, **kwargs):
+def main(process_id=None, path=None, discard_unsaved=False, settle_seconds=3.0, **_kwargs):
     try:
-        result = live.revert(
-            process_id,
-            settle_seconds,
-            session=kwargs.get(live.TRUSTED_SESSION_PARAM),
-        )
+        result = live.revert(process_id, path, discard_unsaved, settle_seconds)
     except live.LiveError as exc:
         payload = dict(exc.payload)
-        error = payload.pop("error", "live_failed")
-        payload.pop("message", None)  # str(exc) already supplies the message
+        error = payload.pop("error")
+        payload.pop("message")
         return skill_error(str(exc), error, **payload)
-    known = "Delivered the revert command to the bound Modeler window."
-    return skill_success(live.effect_message(result, action="revert", known=known), **result)
+    return skill_success("Project reloaded from disk in the Modeler.", **result)
 
 
 if __name__ == "__main__":

@@ -4,15 +4,15 @@ from dcc_mcp_speedtree import live
 
 
 @skill_entry
-def main(path, process_id=None, **kwargs):
+def main(path, timeout_seconds=180, **_kwargs):
     try:
-        result = live.open_recent(path, process_id, session=kwargs.get(live.TRUSTED_SESSION_PARAM))
+        result = live.open_document(path, timeout_seconds)
     except live.LiveError as exc:
         payload = dict(exc.payload)
-        error = payload.pop("error", "live_failed")
-        payload.pop("message", None)  # str(exc) already supplies the message
+        error = payload.pop("error")
+        payload.pop("message")
         return skill_error(str(exc), error, **payload)
-    return skill_success("File is the active Modeler document.", **result)
+    return skill_success("Modeler started on the project.", **result)
 
 
 if __name__ == "__main__":

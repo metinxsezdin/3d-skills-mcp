@@ -4,13 +4,13 @@ from dcc_mcp_speedtree import live
 
 
 @skill_entry
-def main(process_id=None, **kwargs):
+def main(process_id=None, **_kwargs):
     try:
-        result = live.status(process_id, session=kwargs.get(live.TRUSTED_SESSION_PARAM))
+        result = live.status(process_id)
     except live.LiveError as exc:
         payload = dict(exc.payload)
-        error = payload.pop("error", "live_failed")
-        payload.pop("message", None)  # str(exc) already supplies the message
+        error = payload.pop("error")
+        payload.pop("message")
         return skill_error(str(exc), error, **payload)
     return skill_success("Modeler instances listed.", **result)
 

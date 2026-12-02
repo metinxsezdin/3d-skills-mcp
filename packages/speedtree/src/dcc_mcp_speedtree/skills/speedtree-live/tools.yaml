@@ -1,6 +1,6 @@
 tools:
 - name: live_status
-  description: Read the exact bound Modeler window state and unverified document name. This pixels-only route exposes no full document path, accessibility tree or observable modal dialog.
+  description: List running Modeler windows with their open document, open dialogs and whether GUI edits may be unsaved. Briefly opens the Edit menu to read the undo state.
   source_file: scripts/live_status.py
   execution: sync
   affinity: any
@@ -14,7 +14,7 @@ tools:
     additionalProperties: false
   output_schema: {type: object}
 - name: live_screenshot
-  description: Capture the exact bound Modeler window through the owned dcc-cua / DCC-MCP ui-control route and return the fresh native PNG path. Not a background capture; the window must be the bound PID/HWND.
+  description: Capture a Modeler window, 3D viewport included, to a PNG without bringing it to the foreground. The window must not be minimized.
   source_file: scripts/live_screenshot.py
   execution: sync
   affinity: any
@@ -30,58 +30,29 @@ tools:
     additionalProperties: false
   output_schema: {type: object}
 - name: live_open
-  description: Refused on the implemented pixels-only route with error=open_recent_unsupported_on_pixels_only_route. That route exposes no element targeting, so a File > Recents entry cannot be located or activated. An adapter capability gap, not a statement about the public protocol. Open the document with dcc-cua / DCC-MCP ui-control first.
+  description: Start a new Modeler on an SPM project and wait until it shows it. Later live calls on that instance know the full document path.
   source_file: scripts/live_open.py
   execution: sync
   affinity: any
   enforce_thread_affinity: true
-  annotations: {read_only_hint: false, destructive_hint: false, idempotent_hint: true, open_world_hint: false}
-  timeout_hint_secs: 180
+  annotations: {read_only_hint: false, destructive_hint: false, idempotent_hint: false, open_world_hint: false}
+  timeout_hint_secs: 620
   input_schema:
     type: object
     required: [path]
     properties:
       path: {type: string, minLength: 1, maxLength: 4096}
-      process_id: {type: integer, minimum: 1}
-    additionalProperties: false
-  output_schema: {type: object}
-- name: live_save
-  description: Unsupported on the implemented pixels-only adapter, returning error=active_document_binding_unverified before Save input, file/history mutation, reload or output work. No reliable full-document identity or save postcondition is available there. Caller flags, custom dictionaries, timestamps and hashes cannot unlock it. This refusal is not completed live co-design.
-  source_file: scripts/live_save.py
-  execution: sync
-  affinity: any
-  enforce_thread_affinity: true
-  annotations: {read_only_hint: false, destructive_hint: false, idempotent_hint: true, open_world_hint: false}
-  timeout_hint_secs: 180
-  input_schema:
-    type: object
-    properties:
-      process_id: {type: integer, minimum: 1}
-    additionalProperties: false
-  output_schema: {type: object}
-- name: live_revert
-  description: Deliver the configured File > Revert to saved command to the bound Modeler window and capture it. The reload effect is reported UNVERIFIED/UNKNOWN; unsaved GUI edits may be lost and no reload is claimed.
-  source_file: scripts/live_revert.py
-  execution: sync
-  affinity: any
-  enforce_thread_affinity: true
-  annotations: {read_only_hint: false, destructive_hint: true, idempotent_hint: true, open_world_hint: false}
-  timeout_hint_secs: 240
-  input_schema:
-    type: object
-    properties:
-      process_id: {type: integer, minimum: 1}
-      settle_seconds: {type: number, minimum: 0, maximum: 60, default: 3}
+      timeout_seconds: {type: integer, minimum: 10, maximum: 600, default: 180}
     additionalProperties: false
   output_schema: {type: object}
 - name: live_apply
-  description: Unsupported on the implemented pixels-only adapter, returning error=active_document_binding_unverified before Save input, file/history mutation, reload or output work. No reliable full-document identity or save postcondition is available there. Caller flags, custom dictionaries, timestamps and hashes cannot unlock it. This refusal is not completed live co-design.
+  description: Apply edit_graph operations to the project file the Modeler has open, reload it there and return a screenshot. Keeps the previous file for live_undo. Reloading discards unsaved GUI edits, so it refuses while the Modeler has undo history unless discard_unsaved is true.
   source_file: scripts/live_apply.py
   execution: sync
   affinity: any
   enforce_thread_affinity: true
   annotations: {read_only_hint: false, destructive_hint: true, idempotent_hint: false, open_world_hint: false}
-  timeout_hint_secs: 600
+  timeout_hint_secs: 300
   input_schema:
     type: object
     required: [path, operations]
@@ -93,23 +64,57 @@ tools:
         maxItems: 256
         items: {type: object}
       process_id: {type: integer, minimum: 1}
+      discard_unsaved: {type: boolean, default: false}
+      settle_seconds: {type: number, minimum: 0, maximum: 60, default: 3}
+    additionalProperties: false
+  output_schema: {type: object}
+- name: live_revert
+  description: Reload the project file from disk in the Modeler (File > Revert to saved, confirmed automatically) and return a screenshot. Discards unsaved GUI edits; refuses while the Modeler has undo history unless discard_unsaved is true.
+  source_file: scripts/live_revert.py
+  execution: sync
+  affinity: any
+  enforce_thread_affinity: true
+  annotations: {read_only_hint: false, destructive_hint: true, idempotent_hint: true, open_world_hint: false}
+  timeout_hint_secs: 240
+  input_schema:
+    type: object
+    properties:
+      process_id: {type: integer, minimum: 1}
+      path: {type: string, minLength: 1, maxLength: 4096}
+      discard_unsaved: {type: boolean, default: false}
       settle_seconds: {type: number, minimum: 0, maximum: 60, default: 3}
     additionalProperties: false
   output_schema: {type: object}
 - name: live_undo
-  description: Unsupported on the implemented pixels-only adapter, returning error=active_document_binding_unverified before Save input, file/history mutation, reload or output work. No reliable full-document identity or save postcondition is available there. Caller flags, custom dictionaries, timestamps and hashes cannot unlock it. This refusal is not completed live co-design.
+  description: Restore the project file from before the most recent live_apply, reload it in the Modeler and return a screenshot.
   source_file: scripts/live_undo.py
   execution: sync
   affinity: any
   enforce_thread_affinity: true
   annotations: {read_only_hint: false, destructive_hint: true, idempotent_hint: false, open_world_hint: false}
-  timeout_hint_secs: 600
+  timeout_hint_secs: 300
   input_schema:
     type: object
-    required: [path]
     properties:
       path: {type: string, minLength: 1, maxLength: 4096}
       process_id: {type: integer, minimum: 1}
+      discard_unsaved: {type: boolean, default: false}
       settle_seconds: {type: number, minimum: 0, maximum: 60, default: 3}
+    additionalProperties: false
+  output_schema: {type: object}
+- name: live_save
+  description: Have the Modeler save its open project (File > Save) and confirm the file was rewritten. Use it to keep edits the user made in the GUI before a live_apply.
+  source_file: scripts/live_save.py
+  execution: sync
+  affinity: any
+  enforce_thread_affinity: true
+  annotations: {read_only_hint: false, destructive_hint: false, idempotent_hint: true, open_world_hint: false}
+  timeout_hint_secs: 180
+  input_schema:
+    type: object
+    properties:
+      process_id: {type: integer, minimum: 1}
+      path: {type: string, minLength: 1, maxLength: 4096}
+      settle_seconds: {type: number, minimum: 1, maximum: 120, default: 10}
     additionalProperties: false
   output_schema: {type: object}

@@ -3,7 +3,8 @@
 Create and edit native SpeedTree generator graphs, regenerate them with the
 licensed Modeler command-line exporter, and hand verified assets to another
 DCC-MCP adapter. Graph authoring uses the observed SPM/STT file format and is
-experimental; full live Modeler control is not yet available.
+experimental. On Windows, edits can be applied to the project a running Modeler
+has open and reloaded there.
 
 <!-- dcc-mcp-coverage-pointer:start -->
 <!-- Generated from dcc-mcp-catalog.yml by scripts/generate_adapter_pointer.py in dcc-mcp/dcc-mcp-core. Do not edit by hand. -->
@@ -59,8 +60,7 @@ dcc-mcp-speedtree
 The standalone service has its own lifetime and OS-assigned port. Discover it
 with `dcc-mcp-cli --gateway local list`, then search and describe its tools.
 Optional GUI binding uses `--pid <PID> --window-handle <HWND>` and validates
-that the window belongs to the named executable. GUI actions must use the
-project-owned `dcc-cua` / `ui-control` route with a fresh exact binding.
+that the window belongs to the named executable.
 
 ## Agent workflow
 
@@ -111,44 +111,39 @@ material dependency stops the batch and preserves a partial manifest.
 
 ## Live session with the Modeler (Windows)
 
-The `speedtree-live` skill observes one exact Modeler window through the
-project-owned dcc-cua / DCC-MCP `ui-control` route. `live_status` reports scoped
-window metadata and an unverified document name; `live_screenshot` captures a
-fresh native PNG. `live_revert` can deliver its configured physical foreground
-command, with its application effect reported as unverified.
+The `speedtree-live` skill edits the project a running Modeler has open and
+shows the result in that window. The Modeler has no scripting API, so the
+project file is the source of truth: `live_apply` writes `edit_graph`
+operations into the open `.spm`, has the Modeler run `File > Revert to saved`,
+and returns a screenshot of the reloaded tree.
 
-Capture refusals keep the existing error and message and, when supplied by Core,
-include its bounded `native_evidence` diagnostics. These can identify the capture
-stage, refusal reason and blocker PID/window/bounds without exposing other
-application text, image data or authorization fields. Missing diagnostics remain
-absent; a refusal never becomes a successful screenshot.
+| Tool | What it does |
+| --- | --- |
+| `live_status` | Running Modelers, their open document, open dialogs, possibly unsaved GUI edits |
+| `live_open` | Start a Modeler on a project and wait until it shows it |
+| `live_screenshot` | Capture the window, 3D viewport included |
+| `live_apply` | Apply graph operations to the open project, reload, screenshot |
+| `live_revert` | Reload the project from disk |
+| `live_undo` | Restore the file from before the last `live_apply` and reload |
+| `live_save` | Have the Modeler save, and confirm the file was rewritten |
 
-**`live_save`, `live_apply` and `live_undo` are unsupported on the implemented
-pixels-only adapter.** They return `error=active_document_binding_unverified`
-before Save input, file/history mutation, reload or output creation. A title
-basename cannot establish the full document path; the implemented route supplies
-no reliable document identity or source-bound save confirmation. Caller flags,
-custom dictionaries, file timestamps, hashes and historical snapshots cannot
-supply this proof. No automatic retry or synthetic confirmation is used.
+Menus are invoked through the accessibility tree the Modeler publishes. The
+window is not brought to the foreground and the pointer and keyboard are not
+used, so the user can keep working elsewhere. Verified end to end against
+Modeler 10.2.0 by `tests/test_live_modeler.py` (opt-in; it starts the GUI).
 
-`live_open` is also unsupported on this route. Existing public Core semantic
-APIs are not a promise of a working Modeler integration: a real provider must be
-integrated and verified for full document identity, save effects and document
-opening. The current refusals are a limited safety correction, not completed
-real-time co-design or a claim that the public protocol lacks these abilities.
+Reloading discards GUI edits that were not saved. While the Modeler has undo
+history, `live_apply`, `live_revert` and `live_undo` refuse with
+`unsaved_changes` until `live_save` runs or the caller passes
+`discard_unsaved: true`. Each `live_apply` keeps the previous file under
+`.speedtree-live/` beside the project.
 
-All actual UI requires a real Host-authorized, integrity-pinned task bound to
-an exact PID/HWND. Before its first observation or input, report
-`provider=dcc-cua`, the runtime version, PID and HWND. Keep each task on its own
-issuing connection. There is no raw PowerShell / UI Automation / posted-key /
-PrintWindow fallback and no authorization from tool JSON or caller environment.
-
-A delivered physical command is not proof of application effect. Partial or
-unknown completion is not proof of no input, and an additional screenshot is
-observation rather than save/reload confirmation. The retained transaction
-engine is not exercised by these unsupported entries. Native Modeler load,
-save/reload/undo, official export and artistic acceptance remain unverified.
-See [the bootstrap contract](docs/ui-control-bootstrap.md).
+Limits: Windows only. A Modeler started by the user exposes only the document
+file name, so prefer `live_open`, which binds the full path. The Modeler's
+revert confirmation publishes no accessible buttons; they are located in a
+capture of that box, and any other dialog is left open and reported. The tools
+do not judge geometry or appearance: the screenshot is the evidence. See the
+[skill notes](src/dcc_mcp_speedtree/skills/speedtree-live/SKILL.md).
 
 ## Unreal
 

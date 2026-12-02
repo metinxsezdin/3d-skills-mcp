@@ -24,11 +24,12 @@ No UI automation is used to fill native gaps.
 | Forces, hand drawing, individual generated-node edits | Separate authoring state / node overrides | Existing state preserved where unaffected | No callable live authoring integration verified |
 | Collision generation | Modeler operation / saved collision objects | No native command exposed | Requires a verified command bridge or documented SDK |
 | Ambient occlusion computation | Modeler operation | No native command exposed | Same boundary; export is not an AO command |
-| Save and reopen authoring files | SPM/STT files | Exclusive new-file writes and parse readback | Does not update an already open document |
+| Save and reopen authoring files | SPM/STT files | Exclusive new-file writes and parse readback | An already open document updates only through `speedtree-live` |
 | VFX and games export | Official `-export`, `-export_game`, `-export_options` | Export, status, cancellation, verification | Six supported output extensions; product/license dependent |
 | Batch control | Owned Modeler child + Core jobs | Progress, timeout, active-job cancellation | No vendor-internal progress or session reconstruction |
-| Interactive viewport, selection, undo/redo, timeline playback | Live Modeler UI state | No native bridge verified | CUA canceled; not replaced by input automation |
-| Modeler screenshot/viewport rendering | No reviewed CLI command | Not exposed | Showcase visualization must label exported-geometry renders honestly |
+| Reload, save and capture of the open project | Live Modeler UI state | `speedtree-live`: file edit + `Revert to saved`, `Save`, window capture through UI Automation | Verified on Modeler 10.2.0 (Windows) |
+| Interactive viewport, selection, GUI undo/redo, timeline playback | Live Modeler UI state | No native bridge | Not implemented |
+| Modeler window capture | No reviewed CLI command | `live_screenshot` captures the running window and viewport (Windows) | Not a headless render; showcase visualization must still label exported-geometry renders honestly |
 | Engine integration | Exported ST/ST9 and destination importer | Verified handoff/preflight | Destination owns import and acceptance |
 | Licensing, preferences, application updates | Vendor-owned lifecycle | Not exposed as authoring mutations | Not evidence of a missing generator API |
 

@@ -91,12 +91,13 @@ def test_supported_suffixes_are_lowercase():
     assert all(suffix == suffix.lower() for suffix in SUPPORTED_ASSET_SUFFIXES)
 
 
-def test_capability_status_fails_closed_for_live_control():
+def test_capability_status_reports_live_session_scope():
     result = capability_status()
 
     assert result["read_only_research"] == "available"
-    assert result["live_in_process"] == "integration_unavailable"
-    assert result["mutating_operations"] == "official_cli_export_and_copy_on_write_graph_edit"
+    assert result["live_in_process"] == "unavailable_no_modeler_scripting_api"
+    assert result["features"]["live_session"]["implementation"] == "supported_on_windows"
+    assert result["mutating_operations"] == "official_cli_export_graph_edit_and_live_reload"
     assert result["full_modeler_coverage"] is False
     assert result["live_probe_performed"] is False
     assert result["features"]["modeling"]["implementation"] == "experimental_file_graph_authoring"

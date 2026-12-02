@@ -1,83 +1,64 @@
 ---
 name: speedtree-live
-description: Bound live session with the SpeedTree Modeler window the user is watching - observe it and deliver a configured revert command through the owned dcc-cua / DCC-MCP ui-control route, with every application effect reported as unverified and no background, keyboard-free or headless editing promise.
+description: Live co-design with a running SpeedTree Modeler on Windows - edit the open project, see the result reload in the user's window, capture it, save and undo, without taking the foreground, pointer or keyboard.
 license: MIT
 metadata:
   dcc-mcp:
     dcc: speedtree
     layer: domain
-    version: "0.1.0"
+    version: "0.2.0"
     tools: tools.yaml
-    search-hint: "SpeedTree live modeler revert screenshot undo co-design collaborate GUI window"
+    search-hint: "SpeedTree live modeler apply reload revert screenshot save undo co-design GUI window"
 ---
 
-# Bound live session with the Modeler
+# Live session with the Modeler
 
-The user watches a running SpeedTree Modeler (Windows). The Modeler has no
-scripting API. Observation and input go through the project-owned **dcc-cua /
-DCC-MCP `ui-control`** route only: one owned, integrity-pinned runtime task bound
-to an **exact PID and native window handle**, with a bounded physical-input
-ceiling and real Host authorization. Input is **bounded physical foreground
-input** in that exact window — it is **not** a background, headless,
-mouse-and-keyboard-free edit, and there is no raw PowerShell / UI Automation /
-PostMessage / PrintWindow fallback. Nothing here reads a grant from tool JSON,
-from a business caller's environment, or from a self-reported flag.
+The Modeler has no scripting API, so the **project file on disk is the source of
+truth**. `live_apply` writes graph operations into the open `.spm` and tells the
+Modeler to `File > Revert to saved`; the user sees the tree change in their own
+window a few seconds later.
 
-Before the first real observation or input, report the actual route attestation
-for that task: `provider=dcc-cua`, the runtime version, the exact PID and the
-exact native HWND. Keep the connection, task and observation references issued
-for that individual task; they are per-task and are not a single gate for a whole
-round, and they are not a recipe for a new permission grant.
+Menus are invoked through the accessibility tree the Modeler publishes. The
+window is never brought to the foreground and the pointer and keyboard are not
+used, so the user can keep working in other applications.
 
-Without the trusted server-owned session every entry fails closed with
-`error=no_authorized_ui_route`.
+## Loop
 
-## What each entry actually does
+1. `live_status` lists running Modelers, the document each shows and whether it
+   has GUI edits that may be unsaved. Start one with `live_open` if none runs.
+2. Read the graph with `speedtree-nodes` (`inspect_graph`, `inspect_properties`)
+   on the same project path.
+3. `live_apply` with `edit_graph` operations. **Look at the returned screenshot**
+   before deciding the next edit.
+4. `live_undo` steps back one `live_apply`. `live_save` has the Modeler write its
+   own state to disk. Export with `speedtree-export` from the same path.
 
-1. `live_status` reports the bound window state, the active document and the
-   capability view. The active document comes from the bound window **title** and
-   is reported as **unverified**; `pixels_only` exposes no accessibility tree and
-   a modal dialog cannot be observed.
-2. `live_screenshot` takes a fresh native capture of the exact bound window and
-   returns the PNG path. It is not a background capture.
-3. `live_revert` can deliver its declared physical foreground command. Delivery
-   and application effect are separate; the effect remains UNVERIFIED/UNKNOWN.
-   Partial or unknown completion is not proof that no input occurred. A PNG
-   does not prove that the Modeler reloaded the document.
-4. `live_save`, `live_apply` and `live_undo` are **unsupported on the implemented
-   pixels-only adapter**. They return `error=active_document_binding_unverified`
-   before Save input, file/history changes, reload or output work. The bound
-   window title supplies a name, not reliable full-document identity or save
-   completion. A same-name file elsewhere cannot be excluded. Caller flags,
-   custom dictionaries, timestamps, hashes and old snapshots cannot supply the
-   missing proof. Do not retry automatically or present these refusals as
-   completed live co-design. Full operation needs a real provider integration
-   and native verification; public Core semantic APIs already exist.
-5. The retained transaction/recovery helpers are not reached by these entries
-   on this route. Their controlled tests do not establish native acceptance.
-6. `live_open` is **unsupported on the implemented pixels-only route**
-   (`error=open_recent_unsupported_on_pixels_only_route`): it exposes no element
-   targeting, so a File > Recents entry cannot be located or activated. That is
-   likewise an adapter capability gap, not a statement that the public semantic
-   protocol or another host lacks the ability. Open the document with dcc-cua /
-   DCC-MCP `ui-control` first.
+## Rules that protect the user's work
 
-## Read-only use and route declarations
+- Reloading discards anything edited in the GUI and not saved. While the
+  Modeler has undo history, `live_apply`, `live_revert` and `live_undo` refuse
+  with `unsaved_changes`. Ask the user, then either `live_save` first or pass
+  `discard_unsaved: true`.
+- `live_apply` keeps the previous file under `.speedtree-live/` next to the
+  project; `live_undo` restores it.
+- A Modeler started by `live_open` is bound to the full project path
+  (`document_identity: full_path`). For one the user started, only the document
+  **file name** is visible; the path you pass must have that name
+  (`file_name_only`). Two projects with the same file name in different folders
+  cannot be told apart in that case — prefer `live_open`.
+- Exactly one project must be open in the targeted Modeler, and no dialog.
+  With several Modelers running, pass `process_id`.
 
-A read-only startup is valid: with an empty `allowed_actions` and **no** declared
-menu routes, the session still constructs and `live_status` / `live_screenshot`
-still work. Declaring the `save` and `revert` routes is **not** required for that
-startup; route presence and action permission are checked when a menu operation
-is actually used, and a missing route is refused then
-(`error=menu_route_undeclared`) without any physical input being sent.
+## What is verified
 
-## Rules
+- The reload is confirmed by the Modeler's own "revert?" box closing after its
+  affirmative button was clicked. That box publishes no accessible buttons, so
+  they are located in a capture of the box; the capture is returned as
+  `dialog_screenshot`. Any other dialog is left open and reported as
+  `unexpected_dialog`.
+- `live_save` succeeds only after the file on disk was rewritten and reads back
+  as a valid project.
+- Geometry and appearance are not checked by these tools: the screenshot is the
+  evidence, and judging it is the caller's job.
 
-- The target path must be the document active in the Modeler, and that is read
-  from the window title and reported as unverified; it never authorizes a write.
-- Keep the file next to its textures (SPM texture paths are relative).
-- The window must not be minimised for capture.
-- Never report a delivered command as an applied effect. Report disk state, the
-  delivery, and the unverified effect separately.
-- Geometry statistics in screenshots are the Modeler's own; use the official
-  exporter for asset verification.
+Windows only. The window must not be minimized for screenshots.

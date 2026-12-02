@@ -180,21 +180,19 @@ def plan_export(
 def capability_status() -> dict[str, Any]:
     """Describe implementation coverage, without implying a live host probe."""
 
-    integration = "unavailable"
     return {
         "schema": "speedtree.capabilities.v1",
-        "scope": "file_authoring_export_and_handoff",
+        "scope": "file_authoring_live_session_export_and_handoff",
         "full_modeler_coverage": False,
         "live_probe_performed": False,
         "read_only_research": "available",
         "content_discovery": "available",
         "asset_inspection": "available",
         "export_planning": "available",
-        "live_in_process": "integration_unavailable",
-        "live_integration": integration,
-        "mutating_operations": "official_cli_export_and_copy_on_write_graph_edit",
+        "live_in_process": "unavailable_no_modeler_scripting_api",
+        "live_session": "windows_file_reload_via_ui_automation",
+        "mutating_operations": "official_cli_export_graph_edit_and_live_reload",
         "batch_export": "available_with_configured_modeler",
-        "authoritative_live_completion": "integration_unavailable",
         "features": {
             "batch_export": {
                 "implementation": "supported",
@@ -227,6 +225,16 @@ def capability_status() -> dict[str, Any]:
                 "route": "speedtree_export__export_batch",
                 "limit": "wind preset requests and serialized generator edits are not proof of animated output; no Fan editing",
             },
+            "live_session": {
+                "implementation": "supported_on_windows",
+                "route": "speedtree_live__live_apply",
+                "operations": ["status", "open", "screenshot", "apply", "revert", "undo", "save"],
+                "limit": (
+                    "edits the open project file and reloads it in the Modeler; "
+                    "no direct manipulation of GUI controls or generated nodes; "
+                    "appearance is judged from the returned screenshot"
+                ),
+            },
             "collision": {
                 "implementation": "not_implemented",
                 "limit": "no collision authoring or post-conversion collision validation",
@@ -246,9 +254,10 @@ def capability_status() -> dict[str, Any]:
                     "set_property",
                 ],
                 "limit": (
-                    "SPM/STT file graph edits require Modeler reload and regeneration; "
+                    "SPM/STT file graph edits require Modeler reload and regeneration "
+                    "(speedtree-live does this in a running Modeler); "
                     "the observed XML format is not a published authoring SDK; "
-                    "no live document or individual generated-node editing"
+                    "no individual generated-node editing"
                 ),
             },
             "target_import": {

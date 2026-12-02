@@ -10,6 +10,7 @@ from pathlib import Path
 
 CHECK = r"""
 import json
+import os
 import runpy
 from pathlib import Path
 import dcc_mcp_speedtree
@@ -114,13 +115,16 @@ try:
     bare_entry = runpy.run_path(str(skills / "speedtree-production/scripts/prepare_bare_project.py"))
     assert callable(bare_entry["main"])
     live_status = runpy.run_path(str(skills / "speedtree-live/scripts/live_status.py"))["main"]()
-    assert live_status["success"] is False and live_status["error"] == "no_authorized_ui_route", live_status
+    if os.name == "nt":
+        assert live_status["success"] is True, live_status
+    else:
+        assert live_status["error"] == "unsupported_platform", live_status
     print(json.dumps({"wheel_import": True, "discovered_and_loaded": expected,
                       "capability_entry_point": "passed", "node_entry_point": "passed",
                       "production_entry_point": "passed", "budget_entry_point": "passed",
                       "pair_entry_point": "passed", "structure_entry_point": "passed",
                       "bare_entry_point": "present", "planarity_entry_point": "passed",
-                      "live_entry_point": "no_authorized_ui_route", "host_probe": False}))
+                      "live_entry_point": "present", "host_probe": False}))
 finally:
     server.stop()
 """
@@ -132,9 +136,6 @@ def main():
     assert len(archives) == 1, "Build the sdist and wheel into the same output directory"
     with zipfile.ZipFile(wheel) as archive:
         names = archive.namelist()
-        assert not any(name.endswith("live.ps1") for name in names), (
-            "raw UI bridge must not be packaged"
-        )
         for relative in (
             "dcc_mcp_speedtree/skills/speedtree-live/tools.yaml",
             "dcc_mcp_speedtree/skills/speedtree-live/SKILL.md",
