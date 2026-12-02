@@ -121,6 +121,15 @@ A mesh should grow from the origin along +Y, the way a leaf leaves its twig;
 
 ## Limits
 
+- Give every generator one parent. A generator linked to several parent
+  generators only grows on one of them in the Modeler (it kept one parent per
+  level in a Modeler-saved project), and `Generation:Absolute:Number` is per
+  parent branch of that one generator. Add one child generator per parent.
+- `Generation:Shared:Rotation` turns a child around its parent in the
+  parent's own frame, so it is not a world compass direction: rotating,
+  leaning or re-seeding the parent moves every child. To aim a limb, save the
+  project from the Modeler (`live_save`) and read where the generated nodes
+  ended up, then calibrate.
 - Texture and OBJ paths must exist; relative ones resolve against the source
   project. Textures stay external files, meshes are copied into the project.
 - A generator has one material slot here; use a material set to mix materials.
