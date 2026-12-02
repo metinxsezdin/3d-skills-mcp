@@ -85,11 +85,15 @@ material categories and camera settings in the handoff. Automatic cross-host
 fitting and visual acceptance remain unverified. Candidate publication requires
 Windows or Linux with atomic renameat2 support and fails safely elsewhere.
 
-1. `discover_templates` and `inspect_authoring_catalog` enumerate installed
-   generator templates and their stored properties. `inspect_graph` and
-   `inspect_properties` read the selected source. `edit_graph` adds, duplicates,
-   removes, connects, disconnects, renames, hides, or changes properties and
-   existing curve components, writing a **new** SPM/STT.
+1. `create_project` starts an empty tree; `discover_templates` and
+   `inspect_authoring_catalog` enumerate installed generator templates.
+   `inspect_graph` reads generators, links, materials and meshes;
+   `inspect_properties` reads a generator's properties, filtered by `query`.
+   `edit_graph` adds, duplicates, removes, connects, disconnects, renames,
+   hides, sets properties, replaces curves, creates materials and assigns
+   them, writing a **new** SPM/STT. A textured tree can be built from the
+   empty project with these alone; see the
+   [authoring notes](src/dcc_mcp_speedtree/skills/speedtree-nodes/SKILL.md).
 2. `discover_content` locates installed SPM samples and Games/VFX presets;
    `inspect_preset` reports the selected settings.
 3. `plan_export` checks an SPM, preset, format, and **new** output directory.

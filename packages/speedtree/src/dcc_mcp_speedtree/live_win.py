@@ -19,6 +19,7 @@ from pathlib import Path
 
 MODELER_NAMES = {"speedtree_modeler.exe"}
 _MENU_POPUP_SETTLE = 0.6
+_MENU_POPUP_WAIT = 5.0
 
 _user = ctypes.WinDLL("user32", use_last_error=True)
 _gdi = ctypes.WinDLL("gdi32", use_last_error=True)
@@ -256,14 +257,18 @@ class WindowsBackend:
             api.IUIAutomationExpandCollapsePattern
         )
         pattern.Expand()
-        time.sleep(_MENU_POPUP_SETTLE)
-        items = []
-        for handle, _, _ in _top_windows(pid):
-            if handle != hwnd:
-                items += _find(
-                    api, uia, uia.ElementFromHandle(handle), api.UIA_MenuItemControlTypeId
-                )
-        return pattern, items
+        # A Modeler that is still generating opens the popup late or not at all.
+        deadline = time.monotonic() + _MENU_POPUP_WAIT
+        while True:
+            time.sleep(_MENU_POPUP_SETTLE)
+            items = []
+            for handle, _, _ in _top_windows(pid):
+                if handle != hwnd:
+                    items += _find(
+                        api, uia, uia.ElementFromHandle(handle), api.UIA_MenuItemControlTypeId
+                    )
+            if items or time.monotonic() > deadline:
+                return pattern, items
 
     def menu_items(self, pid, hwnd, menu):
         api, uia = _uia()

@@ -4,8 +4,8 @@ from dcc_mcp_speedtree.node_tools import inspect_properties
 
 
 @skill_entry
-def main(source_path, node_id, **_kwargs):
-    result = inspect_properties(source_path, node_id)
+def main(source_path, node_id, query=None, **_kwargs):
+    result = inspect_properties(source_path, node_id, query)
     return skill_success(
         "Native file operation completed; geometry requires Modeler regeneration.", **result
     )

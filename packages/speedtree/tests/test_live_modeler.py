@@ -14,7 +14,7 @@ import pytest
 
 from dcc_mcp_speedtree import live
 from dcc_mcp_speedtree.graph import SpeedTreeGraph
-from dcc_mcp_speedtree.node_tools import edit_graph
+from dcc_mcp_speedtree.node_tools import create_project, edit_graph, inspect_graph
 
 EXECUTABLE = os.environ.get("DCC_MCP_SPEEDTREE_EXECUTABLE", "")
 pytestmark = pytest.mark.skipif(
@@ -69,3 +69,60 @@ def test_apply_save_and_undo_in_a_running_modeler(opened):
     undone = live.undo(process_id=pid)
     assert undone["reload"]["confirmation"] == "accepted"
     assert project.read_bytes() == original
+
+
+def test_tree_built_from_an_empty_project_survives_a_modeler_save(tmp_path):
+    install = Path(EXECUTABLE).parents[1]
+    templates = install / "templates/combined"
+    bark = install / "samples/Games/Bush/Bark/Bark_2.png"
+    if not bark.is_file():
+        pytest.skip("installed Bush sample textures not found")
+    blank, project = tmp_path / "blank.spm", tmp_path / "scratch.spm"
+    create_project(blank)
+    built = edit_graph(
+        blank,
+        project,
+        [
+            {"op": "add_material", "name": "Bark", "color_texture": str(bark)},
+            {
+                "op": "add",
+                "template_path": str(templates / "____Trunks/_Old.stt"),
+                "node_id": "trunk",
+                "parent_id": "Tree",
+                "name": "Trunk",
+            },
+            {
+                "op": "add",
+                "template_path": str(templates / "___Branches/__Big.stt"),
+                "parent_id": "trunk",
+                "name": "Big branches",
+            },
+            {"op": "set_material", "node_id": "trunk", "material": "Bark"},
+            {
+                "op": "set_curve",
+                "node_id": "trunk",
+                "name": "Skin:Radius:Absolute",
+                "points": [[0, 1], [0.2, 0.6], [1, 0.3]],
+            },
+        ],
+    )
+    instance = live.open_document(project)
+    try:
+        live.save(instance["process_id"])
+    finally:
+        subprocess.run(
+            ["taskkill", "/PID", str(instance["process_id"]), "/F"],
+            capture_output=True,
+            check=False,
+        )
+
+    saved = inspect_graph(project)
+    # Free-form IDs would have been collapsed into one here.
+    assert [g["id"] for g in saved["generators"]] == [g["id"] for g in built["graph"]["generators"]]
+    assert [g["name"] for g in saved["generators"]] == ["Tree", "Trunk", "Big branches"]
+    assert len(saved["links"]) == 2
+    assert saved["materials"][0]["name"] == "Bark" and "Color" in saved["materials"][0]["textures"]
+    trunk = SpeedTreeGraph.load(project)
+    assert trunk.get_property("Trunk", "Materials:Branch:0:Material") == "1"
+    profile = "ProfileSpline/ControlPoint[2]/X"
+    assert float(trunk.get_property("Trunk", "Skin:Radius:Absolute", profile)) == pytest.approx(0.2)

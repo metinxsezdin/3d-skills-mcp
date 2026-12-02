@@ -1,8 +1,51 @@
 {
   "tools": [
     {
+      "name": "create_project",
+      "description": "Start a new SPM from an installed tree template; the default Games/Blank holds only the Tree generator. Build it up with edit_graph. Never overwrites an existing file.",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "output_path"
+        ],
+        "properties": {
+          "output_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "template": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "default": "Games/Blank"
+          },
+          "speedtree_root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "annotations": {
+        "read_only_hint": false,
+        "destructive_hint": false,
+        "idempotent_hint": false,
+        "open_world_hint": false
+      },
+      "execution": "sync",
+      "affinity": "any",
+      "enforce_thread_affinity": true,
+      "timeout_hint_secs": 30,
+      "source_file": "scripts/create_project.py"
+    },
+    {
       "name": "inspect_graph",
-      "description": "Read generator identities and links from a native SPM or STT; no live host probe.",
+      "description": "Read generators, links, materials and meshes from a native SPM or STT file.",
       "input_schema": {
         "type": "object",
         "required": [
@@ -34,7 +77,7 @@
     },
     {
       "name": "inspect_properties",
-      "description": "Read stored scalar and curve component paths for one generator.",
+      "description": "Read stored scalar and curve component paths for one generator, addressed by ID or unique name. A generator has several hundred properties: pass query (words that must all appear in the property name, e.g. 'spine length' or 'gravity') to get only those.",
       "input_schema": {
         "type": "object",
         "required": [
@@ -51,6 +94,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 128
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
           }
         },
         "additionalProperties": false
@@ -104,7 +152,7 @@
     },
     {
       "name": "edit_graph",
-      "description": "Apply validated generator operations and write a new SPM or STT. The source is preserved; Modeler regeneration remains required.",
+      "description": "Apply validated operations and write a new SPM or STT; the source is preserved. Operations: add, duplicate, remove, connect, disconnect, rename, set_hidden, set_property, set_curve, add_material, set_material. Generators are addressed by ID, by unique name, or by the alias given as node_id/new_id when they were added in the same call. See the skill notes for the fields of each operation.",
       "input_schema": {
         "type": "object",
         "required": [

@@ -241,7 +241,12 @@ def open_document(path, timeout_seconds=OPEN_TIMEOUT_SECONDS, backend=None):
     deadline = time.monotonic() + timeout_seconds
     while time.monotonic() < deadline:
         match = [i for i in backend.instances() if i["process_id"] == pid]
-        if match and project.name in backend.documents(match[0]["window_handle"]):
+        # The document tab appears before generation ends; the menus answer only after.
+        if (
+            match
+            and project.name in backend.documents(match[0]["window_handle"])
+            and backend.menu_items(pid, match[0]["window_handle"], "File")
+        ):
             _write_state(pid, path=str(project))
             return {**match[0], "document_path": str(project), "documents": [project.name]}
         time.sleep(1.0)

@@ -1,36 +1,108 @@
 ---
 name: speedtree-nodes
-description: Inspect and edit SpeedTree SPM and STT generator graphs, links, properties and spline components using new native files; requires Modeler regeneration for geometry validation.
+description: Build SpeedTree trees from an empty project or edit existing ones - generators, links, properties, curves and materials in native SPM/STT files. Pair with speedtree-live to see each edit in a running Modeler.
 license: MIT
 metadata:
   dcc-mcp:
     dcc: speedtree
-    version: "0.1.0"
+    version: "0.2.0"
     tools: tools.yaml
     tags: "speedtree,generators,nodes,branches,leaves,grass,willow,templates,properties"
 ---
 
 # SpeedTree generator files
 
-Use `discover_templates` with the installed content directory. Inspect the
-source graph and generator properties before editing. Copy returned IDs,
-template paths and component paths exactly; do not guess property names.
-Use `inspect_authoring_catalog` to enumerate installed generator types and
-stored property names, including unreadable templates and coverage limits.
+A tree is a graph of generators under one `Tree` root: trunk -> branches ->
+twigs -> leaves. These tools edit that graph in the project file; the Modeler
+computes the geometry when it loads the file. Use `speedtree-live` to watch
+the result after every edit, or `speedtree-export` to export it.
 
-`edit_graph` applies a bounded operation list to a copy and exclusively creates
-a new output file. The output must retain the input suffix. Each operation has
-an `op` selector: add, duplicate, remove, connect, disconnect, rename,
-set_hidden, or set_property. For add, specify template_path and optionally
-template_node_id, node_id, name and parent_id. Duplicate uses node_id and
-optionally new_id, name and parent_id; descendants are not duplicated. Remove
-uses node_id and an explicit cascade boolean when descendants should be removed.
-Connect/disconnect use source_id and target_id. Set_property uses node_id,
-name, value, and an optional component (default Value). Set_hidden uses node_id
-and hidden. Rename uses node_id and name.
+## Building a tree from nothing
 
-No operation edits a live Modeler document. SPM/STT XML versions 5 and 8 are
-observed formats, not a published SDK contract. File readback proves structure
-only. Use the official exporter on each changed SPM and inspect the resulting
-geometry. Never accept cached Statistics, thumbnail pixels, or process exit
-alone as evidence of regenerated geometry. Do not substitute UI automation.
+1. `create_project` writes a new `.spm` holding only the `Tree` root.
+2. `discover_templates` lists the installed generator templates (`.stt`):
+   `____Trunks/` (Tube, _Old, _Split, _Tall, Several), `___Branches/` (__Big,
+   __Little, __Twigs, __Bifurcating, _Tubes), `___Leaves/` (_Scattered,
+   __Alternating, __Opposite, __Whorled), plus Vine, Frond, Roots, Knot, Cap.
+3. `edit_graph` with `add` operations, each with a `parent_id`, builds the
+   hierarchy. Add materials and assign them in the same call.
+4. `inspect_properties` with a `query` finds the properties to tune; change
+   them with `set_property` and `set_curve`.
+
+```json
+[
+  {"op": "add_material", "name": "Bark", "color_texture": "C:/tex/bark.png",
+   "normal_texture": "C:/tex/bark_n.png"},
+  {"op": "add_material", "name": "Leaf", "two_sided": true,
+   "color_texture": "C:/tex/leaf.png", "opacity_texture": "C:/tex/leaf_a.png"},
+  {"op": "add", "template_path": ".../____Trunks/_Old.stt", "node_id": "trunk",
+   "parent_id": "Tree", "name": "Trunk"},
+  {"op": "add", "template_path": ".../___Branches/__Big.stt", "node_id": "big",
+   "parent_id": "trunk", "name": "Big branches"},
+  {"op": "add", "template_path": ".../___Leaves/_Scattered.stt",
+   "parent_id": "big", "name": "Leaves"},
+  {"op": "set_material", "node_id": "trunk", "material": "Bark"},
+  {"op": "set_material", "node_id": "big", "material": "Bark"},
+  {"op": "set_material", "node_id": "Leaves", "material": "Leaf"}
+]
+```
+
+## Addressing generators
+
+Every reference (`node_id`, `parent_id`, `source_id`, `target_id`) accepts the
+generator ID, its **name** when exactly one generator has it, or an alias.
+A `node_id` given to `add` (or `new_id` to `duplicate`) is an **alias** for the
+rest of that call only; the generator always receives a real GUID, returned in
+the receipt. Give each generator a unique `name` so later calls can use it.
+Do not invent IDs: the Modeler collapses every non-GUID ID into one on save.
+
+## Operations
+
+| op | fields |
+| --- | --- |
+| `add` | `template_path`, optional `template_node_id`, `node_id` (alias), `name`, `parent_id` |
+| `duplicate` | `node_id`, optional `new_id` (alias), `name`, `parent_id`; descendants are not copied |
+| `remove` | `node_id`, `cascade: true` to remove descendants too |
+| `connect` / `disconnect` | `source_id`, `target_id` |
+| `rename` | `node_id`, `name` |
+| `set_hidden` | `node_id`, `hidden` |
+| `set_property` | `node_id`, `name`, `value`, optional `component` (default `Value`) |
+| `set_curve` | `node_id`, `name`, `points: [[x, y], ...]` with x rising within 0..1, optional `component` (default `ProfileSpline`) |
+| `add_material` | `name`, optional `color` `[r, g, b]` 0..1, `two_sided`, and textures: `color_texture`, `opacity_texture`, `normal_texture`, `gloss_texture`, `specular_texture`, `metallic_texture`, `subsurface_texture`, `subsurface_amount_texture`, `ao_texture`, `height_texture` |
+| `set_material` | `node_id`, `material` (name or ID), optional `slot` (default 0), `group` |
+
+A whole call is applied or nothing is. `edit_graph` writes a new file and
+never touches its source; `live_apply` takes the same operations and edits the
+open project in place.
+
+## Properties worth knowing
+
+A branch generator has about 380 properties; the name says what it does.
+Search instead of dumping: `inspect_properties(..., query="spine length")`.
+
+| Goal | Property (branch generators) |
+| --- | --- |
+| Length | `Spine:Length:Absolute`, `Spine:Length:+ % of parent` |
+| Thickness | `Skin:Radius:Absolute`, `Skin:Radius:+ % of parent` |
+| How many children | `Generation:Frequency`, and the group named by `Generation:Mode` |
+| Where along the parent | `Generation:First`, `Generation:Last` |
+| Angle from the parent | `Spine:Orientation:Start angle` |
+| Droop or lift | `Spine:Shape:Gravity` |
+| Twist, wobble | `Spine:Shape:Twist`, `Spine:Noise:Early:Amount`, `Spine:Noise:Late:Amount` |
+| Variation between runs | `Random Seeds:Generation` |
+| Leaf size | `Leaves:Size` (leaf generators) |
+
+Most numeric properties carry two curves. `ProfileSpline` shapes the value
+along the generator's own length (a trunk `Skin:Radius:Absolute` profile of
+`[[0, 1], [0.12, 0.6], [1, 0.3]]` flares the base and tapers the top).
+`CompoundParentSpline/Spline` varies it by position along the parent. A
+`Variance` component, where present, randomizes the value.
+
+## Limits
+
+- Texture paths must exist; relative ones resolve against the source project.
+- Leaves use the generator's built-in card mesh; creating mesh assets and
+  cutouts is not implemented, nor adding a second material slot to a generator.
+- SPM/STT XML versions 5 and 8 are an observed format, not a published SDK.
+  File readback proves structure only; geometry exists once a Modeler has
+  loaded the file. Verified with Modeler 10.2.0.

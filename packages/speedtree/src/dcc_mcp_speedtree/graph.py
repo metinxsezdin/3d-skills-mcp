@@ -25,8 +25,27 @@ _COMPONENT = re.compile(
 )
 
 
+# The Modeler rewrites every generator ID that is not one of its GUIDs to the same
+# value on save, which destroys the graph. New generators therefore always get a GUID.
+_GUID = re.compile(r"[A-Za-z0-9+/]{21,22}==")
+_NEW_ID_FIELD = {"add": "node_id", "duplicate": "new_id"}
+_REFERENCE_FIELDS = ("node_id", "parent_id", "source_id", "target_id")
+
+
 def _guid():
-    return base64.b64encode(uuid.uuid4().bytes_le).decode("ascii")
+    # The Modeler writes a GUID whose encoding ends in "A==" without that "A";
+    # avoid those so an ID reads the same before and after the Modeler saves.
+    while True:
+        value = base64.b64encode(uuid.uuid4().bytes_le).decode("ascii")
+        if not value.endswith("A=="):
+            return value
+
+
+def _canonical(identity):
+    """The Modeler's own spelling of a GUID (see ``_guid``)."""
+    if isinstance(identity, str) and len(identity) == 24 and identity.endswith("A=="):
+        return identity[:-3] + "=="
+    return identity
 
 
 def _text(element, tag, value):
@@ -206,21 +225,69 @@ class SpeedTreeGraph:
         return matches[0]
 
     def get_property(self, node_id, name, component="Value"):
-        return self._component(node_id, name, component).text or ""
+        return self._component(self.resolve(node_id), name, component).text or ""
 
     def apply(self, operations):
         if not isinstance(operations, list) or not 1 <= len(operations) <= MAX_OPERATIONS:
             raise GraphError("Provide 1..256 graph operations")
         candidate = copy.deepcopy(self)
         receipts = []
+        aliases = {}
         for op in operations:
             if not isinstance(op, dict):
                 raise GraphError("Each operation must be an object")
-            receipts.append(candidate._apply_one(op))
+            op, alias = candidate._resolve_references(op, aliases)
+            receipt = candidate._apply_one(op)
+            if alias is not None:
+                receipt["alias"] = alias
+            receipts.append(receipt)
             candidate.validate()
         candidate._update_levels()
         self.root = candidate.root
         return receipts
+
+    def resolve(self, reference, aliases=None):
+        """Turn a generator reference into its ID: alias, exact ID, or unique name."""
+        if aliases and reference in aliases:
+            return aliases[reference]
+        generators = self._generators()
+        if any(g.findtext("GUID") == reference for g in generators):
+            return reference
+        respelled = [
+            g.findtext("GUID")
+            for g in generators
+            if _canonical(g.findtext("GUID")) == _canonical(reference)
+        ]
+        if len(respelled) == 1:
+            return respelled[0]
+        named = [g.findtext("GUID") for g in generators if g.findtext("Name") == reference]
+        if len(named) > 1:
+            raise GraphError(f"Several generators are named {reference}; use the generator ID")
+        return named[0] if named else reference
+
+    def _resolve_references(self, op, aliases):
+        """Replace aliases and names with IDs; mint a GUID for each new generator."""
+        op = dict(op)
+        new_field = _NEW_ID_FIELD.get(op.get("op"))
+        alias = None
+        for field in _REFERENCE_FIELDS:
+            if field != new_field and isinstance(op.get(field), str):
+                op[field] = self.resolve(op[field], aliases)
+        if new_field:
+            requested = op.get(new_field)
+            if requested is None:
+                op[new_field] = _guid()
+            elif isinstance(requested, str) and not _GUID.fullmatch(requested):
+                if not 1 <= len(requested) <= 128:
+                    raise GraphError("New generator alias must contain 1..128 characters")
+                if any(ord(c) < 32 for c in requested):
+                    raise GraphError("Control characters are not allowed in generator aliases")
+                taken = {g.findtext(tag) for g in self._generators() for tag in ("GUID", "Name")}
+                if requested in aliases or requested in taken:
+                    raise GraphError(f"Alias is already a generator ID or name: {requested}")
+                alias = requested
+                op[new_field] = aliases[alias] = _guid()
+        return op, alias
 
     def _connect(self, source, target):
         self._node(source)
@@ -252,9 +319,14 @@ class SpeedTreeGraph:
             "set_hidden": {"node_id", "hidden"},
             "set_property": {"node_id", "name", "component", "value"},
         }
+        from .graph_assets import OPERATIONS as asset_operations
+
+        allowed.update({name: fields for name, (_, fields) in asset_operations.items()})
         if action not in allowed or set(op) - allowed[action] - {"op"}:
             raise GraphError("Unsupported operation or unexpected fields")
         try:
+            if action in asset_operations:
+                return asset_operations[action][0](self, op)
             if action in {"add", "duplicate"}:
                 if action == "add":
                     template = self.load(op["template_path"])

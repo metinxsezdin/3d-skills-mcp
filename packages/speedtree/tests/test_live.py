@@ -1,6 +1,7 @@
 """Live session logic against a scripted backend; no Modeler or Windows API is touched."""
 
 import gzip
+from pathlib import Path
 
 import pytest
 
@@ -29,6 +30,7 @@ class FakeModeler:
         self.extra_instances, self.open_dialog, self.calls = [], None, []
         self.dialog_title, self.buttons = "Warning", [(350, 125), (415, 125)]
         self.loaded = document.read_bytes()
+        self.file_menu_reads = 0
 
     def instances(self):
         return [
@@ -42,8 +44,15 @@ class FakeModeler:
         return [self.open_dialog] if self.open_dialog else []
 
     def menu_items(self, pid, hwnd, menu):
-        assert menu == "Edit" and not self.open_dialog
+        assert not self.open_dialog
+        if menu == "File":
+            self.file_menu_reads += 1
+            return [{"name": "Save", "enabled": True}] if self.file_menu_reads > 2 else []
         return [{"name": self.undo or "Nothing to undo", "enabled": bool(self.undo)}]
+
+    def launch(self, executable, path):
+        self.calls.append(("launch", Path(path).name))
+        return PID
 
     def invoke_menu(self, pid, hwnd, menu, item, wait_seconds=4.0):
         self.calls.append(f"{menu} > {item}")
@@ -254,3 +263,16 @@ def test_button_row_is_found_in_message_box_pixels():
 
     assert [x for x, _ in centers] == [250, 332, 414]
     assert all(113 <= y < 137 for _, y in centers)
+
+
+def test_open_waits_until_the_modeler_answers_its_menus(modeler, tmp_path, monkeypatch):
+    executable = tmp_path / "SpeedTree_Modeler.exe"
+    executable.write_bytes(b"fixture; never launched")
+    monkeypatch.setenv("DCC_MCP_SPEEDTREE_EXECUTABLE", str(executable))
+    monkeypatch.setattr(live.time, "sleep", lambda _: None)
+
+    opened = live.open_document(modeler.document, timeout_seconds=30, backend=modeler)
+
+    assert modeler.calls == [("launch", "bush.spm")] and modeler.file_menu_reads == 3
+    assert opened["document_path"] == str(modeler.document.resolve())
+    assert live.revert(settle_seconds=0, backend=modeler)["document_identity"] == "full_path"
