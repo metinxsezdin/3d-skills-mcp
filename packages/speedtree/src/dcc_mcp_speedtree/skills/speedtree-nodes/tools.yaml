@@ -119,6 +119,38 @@
       "source_file": "scripts/inspect_properties.py"
     },
     {
+      "name": "inspect_nodes",
+      "description": "Read where the Modeler placed every generated node (branch and leaf start points), per generator: count, min/max extent and up to 16 positions. Only a project saved by the Modeler (live_save) contains nodes; use it to check where limbs actually went and to aim set_view.",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "source_path"
+        ],
+        "properties": {
+          "source_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "annotations": {
+        "read_only_hint": true,
+        "destructive_hint": false,
+        "idempotent_hint": true,
+        "open_world_hint": false
+      },
+      "execution": "sync",
+      "affinity": "any",
+      "enforce_thread_affinity": true,
+      "timeout_hint_secs": 30,
+      "source_file": "scripts/inspect_nodes.py"
+    },
+    {
       "name": "discover_templates",
       "description": "Discover installed generator and project templates without copying vendor assets.",
       "input_schema": {
@@ -152,7 +184,7 @@
     },
     {
       "name": "edit_graph",
-      "description": "Apply validated operations and write a new SPM or STT; the source is preserved. Operations: add, duplicate, remove, connect, disconnect, rename, set_hidden, set_property, set_curve, add_material, add_material_set, set_material, add_mesh, set_mesh. Generators are addressed by ID, by unique name, or by the alias given as node_id/new_id when they were added in the same call. See the skill notes for the fields of each operation.",
+      "description": "Apply validated operations and write a new SPM or STT; the source is preserved. Operations: add, duplicate, remove, connect, disconnect, rename, set_hidden, set_property, set_curve, add_material, add_material_set, set_material, add_mesh, set_mesh, set_view. Generators are addressed by ID, by unique name, or by the alias given as node_id/new_id when they were added in the same call. See the skill notes for the fields of each operation.",
       "input_schema": {
         "type": "object",
         "required": [
@@ -191,7 +223,14 @@
                     "disconnect",
                     "rename",
                     "set_hidden",
-                    "set_property"
+                    "set_property",
+                    "add_material",
+                    "set_material",
+                    "add_material_set",
+                    "add_mesh",
+                    "set_mesh",
+                    "set_curve",
+                    "set_view"
                   ]
                 },
                 "node_id": {
@@ -245,6 +284,165 @@
                 },
                 "hidden": {
                   "type": "boolean"
+                },
+                "material": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "mesh": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                },
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "slot": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "group": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "members": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 16,
+                  "items": {
+                    "type": [
+                      "string",
+                      "object"
+                    ]
+                  }
+                },
+                "points": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 64,
+                  "items": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "color": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "two_sided": {
+                  "type": "boolean"
+                },
+                "color_texture": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "opacity_texture": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "normal_texture": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "gloss_texture": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "specular_texture": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "metallic_texture": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "subsurface_texture": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "subsurface_amount_texture": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "ao_texture": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "height_texture": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "azimuth": {
+                  "type": "number"
+                },
+                "elevation": {
+                  "type": "number"
+                },
+                "distance": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "target": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "background": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "sky"
+                      ]
+                    },
+                    {
+                      "type": "array",
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "items": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    }
+                  ]
+                },
+                "overlays": {
+                  "type": "boolean"
+                },
+                "ambient": {
+                  "type": "number"
+                },
+                "sun": {
+                  "type": "number"
                 }
               },
               "additionalProperties": false

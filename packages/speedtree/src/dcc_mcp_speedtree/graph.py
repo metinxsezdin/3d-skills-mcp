@@ -319,8 +319,10 @@ class SpeedTreeGraph:
             "set_hidden": {"node_id", "hidden"},
             "set_property": {"node_id", "name", "component", "value"},
         }
-        from .graph_assets import OPERATIONS as asset_operations
+        from .graph_assets import OPERATIONS as material_operations
+        from .graph_view import OPERATIONS as view_operations
 
+        asset_operations = {**material_operations, **view_operations}
         allowed.update({name: fields for name, (_, fields) in asset_operations.items()})
         if action not in allowed or set(op) - allowed[action] - {"op"}:
             raise GraphError("Unsupported operation or unexpected fields")

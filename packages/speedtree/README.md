@@ -89,6 +89,9 @@ Windows or Linux with atomic renameat2 support and fails safely elsewhere.
    `inspect_authoring_catalog` enumerate installed generator templates.
    `inspect_graph` reads generators, links, materials and meshes;
    `inspect_properties` reads a generator's properties, filtered by `query`.
+   `inspect_nodes` reads where the Modeler placed every generated node, and the
+   `set_view` operation stores the camera, background and overlays a project
+   opens with.
    `edit_graph` adds, duplicates, removes, connects, disconnects, renames,
    hides, sets properties, replaces curves, creates materials and material
    sets, embeds OBJ meshes and assigns them, writing a **new** SPM/STT.

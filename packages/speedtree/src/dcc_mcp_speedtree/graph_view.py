@@ -1,0 +1,178 @@
+"""The viewport a project opens with, and where the Modeler placed its nodes.
+
+A project saved by the Modeler (and the Blank template) keeps its viewport in the
+`Window` element: the perspective camera, background, overlays and the scene light.
+`set_view` rewrites those so the next Modeler that opens the file shows the tree
+from a chosen angle. `node_positions` reads back the start point of every node the
+Modeler generated, which only a Modeler-saved file contains (verified with 10.2.0).
+"""
+
+from __future__ import annotations
+
+import math
+import re
+
+from .graph import GraphError
+
+VIEW_FIELDS = {
+    "azimuth",
+    "elevation",
+    "distance",
+    "target",
+    "background",
+    "overlays",
+    "ambient",
+    "sun",
+}
+_CAMERA = "Window/Extra/Projection_Upper_Right/Camera"
+_OVERLAYS = (
+    "Viewport:Show overlay",
+    "Viewport:Show labels",
+    "Viewport:Show light",
+    "Viewport:Show height",
+    "Viewport:Show axis indicator",
+    "Viewport:Show ground",
+    "Viewport:Show grid",
+)
+_SKY, _COLOR = "0", "1"  # Viewport:Background:Style
+_POSITION = re.compile(r"_node_\(X:([-\d.e+]+), Y:([-\d.e+]+), Z:([-\d.e+]+)\)$")
+
+
+def _number(op, field, default, low, high):
+    value = op.get(field, default)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise GraphError(f"{field} must be a number")
+    if not low <= value <= high:
+        raise GraphError(f"{field} must be within {low}..{high}")
+    return float(value)
+
+
+def _set_properties(element, values):
+    found = set()
+    for prop in element.iter("Property"):
+        name = prop.findtext("Name")
+        if name in values:
+            value = prop.find("Value")
+            if value is None:
+                raise GraphError(f"Property {name} has no Value")
+            value.text = values[name]
+            found.add(name)
+    missing = sorted(set(values) - found)
+    if missing:
+        raise GraphError(f"Project has no viewport property {missing[0]}")
+
+
+def _argb(color):
+    if (
+        not isinstance(color, list)
+        or len(color) != 3
+        or not all(
+            isinstance(c, (int, float)) and not isinstance(c, bool) and 0 <= c <= 1 for c in color
+        )
+    ):
+        raise GraphError("background must be 'sky' or [r, g, b] within 0..1")
+    return "ff" + "".join(f"{round(c * 255):02x}" for c in color)
+
+
+def set_view(graph, op):
+    """Aim the perspective camera at `target` from compass `azimuth` (degrees, 0 = +X,
+    90 = +Y), `elevation` degrees above the horizon, `distance` scene units away."""
+    camera = graph.root.find(_CAMERA)
+    window = graph.root.find("Window")
+    if camera is None or window is None:
+        raise GraphError("Project has no saved viewport; save it from the Modeler first")
+    azimuth = _number(op, "azimuth", 270.0, -360.0, 720.0)
+    elevation = _number(op, "elevation", 5.0, -89.0, 89.0)
+    distance = _number(op, "distance", 40.0, 0.1, 100000.0)
+    target = op.get("target", [0.0, 0.0, 8.0])
+    if (
+        not isinstance(target, list)
+        or len(target) != 3
+        or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in target)
+    ):
+        raise GraphError("target must be [x, y, z]")
+
+    a, e = math.radians(azimuth), math.radians(elevation)
+    back = (math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e))
+    right = (-math.sin(a), math.cos(a), 0.0)
+    up = (
+        back[1] * right[2] - back[2] * right[1],
+        back[2] * right[0] - back[0] * right[2],
+        back[0] * right[1] - back[1] * right[0],
+    )
+    eye = [target[i] + distance * back[i] for i in range(3)]
+    values = {f"m_vecPivot_{i}": target[i] for i in range(3)}
+    values.update({f"m_vecCameraToPivot_{i}": distance * back[i] for i in range(3)})
+    for row, vector in enumerate((right, up, back, eye)):
+        for column in range(3):
+            values[f"Special_Camera_Attributes/transform_{row}_{column}"] = vector[column]
+    for key, value in values.items():
+        element = camera.find(key)
+        if element is None:
+            raise GraphError(f"Saved camera has no {key}")
+        element.text = f"{value:.7g}"
+    projection = window.find("Extra/Current_Projection")
+    if projection is not None:
+        projection.text = "2"  # the perspective view
+
+    viewport = {}
+    if "background" in op:
+        background = op["background"]
+        if background == "sky":
+            viewport["Viewport:Background:Style"] = _SKY
+        else:
+            viewport["Viewport:Background:Style"] = _COLOR
+            viewport["Viewport:Background:Color"] = _argb(background)
+    if "overlays" in op:
+        if not isinstance(op["overlays"], bool):
+            raise GraphError("overlays must be true or false")
+        for name in _OVERLAYS:
+            on = op["overlays"]
+            viewport[name] = ("1" if on else "0") if name.endswith("labels") else str(on).lower()
+    if viewport:
+        _set_properties(window.find("Properties"), viewport)
+
+    lighting = {}
+    if "ambient" in op:
+        lighting["Environment:Ambient:Intensity"] = str(_number(op, "ambient", 0, 0, 10))
+    if "sun" in op:
+        lighting["Environment:Directional:Intensity"] = str(_number(op, "sun", 0, 0, 10))
+    if lighting:
+        light = graph.root.find("Light")
+        if light is None:
+            raise GraphError("Project has no scene light")
+        _set_properties(light, lighting)
+    return {
+        "op": "set_view",
+        "eye": [round(v, 4) for v in eye],
+        "target": [float(v) for v in target],
+    }
+
+
+def node_positions(graph):
+    """Per generator: how many nodes the Modeler generated and where they start."""
+    names = {g.findtext("GUID"): g.findtext("Name") for g in graph._generators()}
+    found = {}
+    nodes = graph.root.find("Nodes")
+    for node in [] if nodes is None else nodes:
+        match = _POSITION.search(node.findtext("Name") or "")
+        generator = node.findtext("GeneratorGUID")
+        if match is None or generator not in names:
+            continue
+        entry = found.setdefault(
+            generator,
+            {"id": generator, "name": names[generator], "type": node.get("Type"), "positions": []},
+        )
+        entry["positions"].append([float(v) for v in match.groups()])
+    result = []
+    for entry in found.values():
+        points = entry.pop("positions")
+        entry["count"] = len(points)
+        entry["min"] = [round(min(p[i] for p in points), 3) for i in range(3)]
+        entry["max"] = [round(max(p[i] for p in points), 3) for i in range(3)]
+        entry["positions"] = [[round(v, 3) for v in p] for p in points[:16]]
+        result.append(entry)
+    return result
+
+
+OPERATIONS = {"set_view": (set_view, VIEW_FIELDS)}

@@ -79,6 +79,7 @@ Do not invent IDs: the Modeler collapses every non-GUID ID into one on save.
 | `set_material` | `node_id`, `material` (name or ID, a set included), optional `slot` (default 0), `group` |
 | `add_mesh` | `name`, `path` to an OBJ (triangles, quads or polygons; UVs used, normals optional); the geometry is stored in the project |
 | `set_mesh` | `node_id` of a leaf or frond generator, `mesh` (name or ID; `-10` restores the material's own mesh), optional `slot` |
+| `set_view` | the camera the project opens with: `azimuth` (compass degrees, 0 = +X, 90 = +Y), `elevation` degrees, `distance`, `target [x, y, z]`; optional `background` (`"sky"` or `[r, g, b]`), `overlays` (false hides grid, ground, labels and the stats overlay), `ambient` and `sun` light intensity. Needs a project the Modeler has saved or the Blank template |
 
 A whole call is applied or nothing is. `edit_graph` writes a new file and
 never touches its source; `live_apply` takes the same operations and edits the
@@ -117,7 +118,19 @@ generator cannot name a mesh at all: the mesh becomes the primary mesh of every
 member and the generator's value stays `-10`.
 
 A mesh should grow from the origin along +Y, the way a leaf leaves its twig;
-`Leaves:Size` scales it. `create_leaf_mesh` follows that convention.
+`Leaves:Size` scales it. `create_leaf_mesh` follows that convention. The
+mesh's +Z is the leaf's face: `Local Orientation:Sky influence` turns +Z
+towards the sky and `Local Orientation:Face` turns it outward from the tree.
+A rosette built around +Z with `Face` at 1 shows its star to a camera looking
+at that side of the crown; one built around +Y is seen edge-on from the side.
+
+## Looking at the result
+
+`set_view` stores the camera in the project, so the next `live_open` or
+`live_apply` shows the tree from that angle (screen right is compass
+`azimuth + 90`). Write one copy per view to compare front and side. After
+`live_save`, `inspect_nodes` reports where every generated branch and leaf
+starts, which tells you where a limb really went and where to aim the camera.
 
 ## Limits
 
@@ -128,8 +141,8 @@ A mesh should grow from the origin along +Y, the way a leaf leaves its twig;
 - `Generation:Shared:Rotation` turns a child around its parent in the
   parent's own frame, so it is not a world compass direction: rotating,
   leaning or re-seeding the parent moves every child. To aim a limb, save the
-  project from the Modeler (`live_save`) and read where the generated nodes
-  ended up, then calibrate.
+  project from the Modeler (`live_save`), read where its nodes ended up with
+  `inspect_nodes`, then calibrate.
 - Texture and OBJ paths must exist; relative ones resolve against the source
   project. Textures stay external files, meshes are copied into the project.
 - A generator has one material slot here; use a material set to mix materials.

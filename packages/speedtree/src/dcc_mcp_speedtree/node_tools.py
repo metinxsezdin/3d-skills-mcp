@@ -4,13 +4,25 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import graph_assets
+from . import graph_assets, graph_view
 from .graph import GraphError, SpeedTreeGraph
 
 
 def inspect_graph(source_path):
     graph = SpeedTreeGraph.load(source_path)
     return {**graph.inspect(), **graph_assets.describe(graph)}
+
+
+def inspect_nodes(source_path):
+    """Where the Modeler placed each generator's nodes; needs a Modeler-saved project."""
+    graph = SpeedTreeGraph.load(source_path)
+    generators = graph_view.node_positions(graph)
+    return {
+        "source_sha256": graph.source_hash,
+        "generators": generators,
+        "generated": bool(generators),
+        "live_probe_performed": False,
+    }
 
 
 def inspect_properties(source_path, node_id, query=None):
