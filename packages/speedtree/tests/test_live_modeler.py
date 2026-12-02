@@ -14,7 +14,9 @@ import pytest
 
 from dcc_mcp_speedtree import live
 from dcc_mcp_speedtree.graph import SpeedTreeGraph
+from dcc_mcp_speedtree.leaf_mesh import create_leaf_mesh
 from dcc_mcp_speedtree.node_tools import create_project, edit_graph, inspect_graph
+from dcc_mcp_speedtree.textures import create_texture
 
 EXECUTABLE = os.environ.get("DCC_MCP_SPEEDTREE_EXECUTABLE", "")
 pytestmark = pytest.mark.skipif(
@@ -126,3 +128,72 @@ def test_tree_built_from_an_empty_project_survives_a_modeler_save(tmp_path):
     assert trunk.get_property("Trunk", "Materials:Branch:0:Material") == "1"
     profile = "ProfileSpline/ControlPoint[2]/X"
     assert float(trunk.get_property("Trunk", "Skin:Radius:Absolute", profile)) == pytest.approx(0.2)
+
+
+def test_embedded_mesh_and_material_set_are_used_and_kept_by_the_modeler(tmp_path):
+    templates = Path(EXECUTABLE).parents[1] / "templates/combined"
+    create_texture(tmp_path / "bark.png", "streaks", [0.5, 0.33, 0.19], width=64, height=64)
+    for name, base in (("light", [0.6, 0.7, 0.1]), ("dark", [0.1, 0.3, 0.1])):
+        create_texture(tmp_path / f"{name}.png", "gradient", base, width=16, height=64)
+    create_leaf_mesh(tmp_path / "rosette.obj", leaves=6)
+    blank, project = tmp_path / "blank.spm", tmp_path / "stylized.spm"
+    create_project(blank)
+
+    def add(template, alias, parent):
+        return {
+            "op": "add",
+            "template_path": str(templates / template),
+            "node_id": alias,
+            "parent_id": parent,
+            "name": alias.title(),
+        }
+
+    edit_graph(
+        blank,
+        project,
+        [
+            {"op": "add_material", "name": "Bark", "color_texture": "bark.png"},
+            {
+                "op": "add_material",
+                "name": "Light",
+                "color_texture": "light.png",
+                "two_sided": True,
+            },
+            {"op": "add_material", "name": "Dark", "color_texture": "dark.png", "two_sided": True},
+            {"op": "add_material_set", "name": "Foliage", "members": ["Light", "Dark"]},
+            {"op": "add_mesh", "name": "Rosette", "path": "rosette.obj"},
+            add("____Trunks/_Old.stt", "trunk", "Tree"),
+            add("___Leaves/_Scattered.stt", "mixed", "trunk"),
+            add("___Leaves/_Scattered.stt", "plain", "trunk"),
+            {"op": "set_material", "node_id": "trunk", "material": "Bark"},
+            {"op": "set_material", "node_id": "mixed", "material": "Foliage"},
+            {"op": "set_mesh", "node_id": "mixed", "mesh": "Rosette"},
+            {"op": "set_material", "node_id": "plain", "material": "Light"},
+            {"op": "set_mesh", "node_id": "plain", "mesh": "Rosette"},
+        ],
+    )
+    instance = live.open_document(project)
+    try:
+        live.save(instance["process_id"])
+    finally:
+        subprocess.run(
+            ["taskkill", "/PID", str(instance["process_id"]), "/F"],
+            capture_output=True,
+            check=False,
+        )
+
+    saved = inspect_graph(project)
+    materials = {m["name"]: m for m in saved["materials"]}
+    mesh = saved["meshes"][0]["id"]
+    assert saved["meshes"][0]["name"] == "Rosette"
+    assert materials["Foliage"]["set_member_ids"] == [
+        materials["Light"]["id"],
+        materials["Dark"]["id"],
+    ]
+    assert mesh in materials["Light"]["mesh_ids"] and mesh in materials["Dark"]["mesh_ids"]
+    graph = SpeedTreeGraph.load(project)
+    # The Modeler resets a mesh it will not use to -10; the plain leaf keeps its mesh.
+    assert graph.get_property("Plain", "Leaves:Type:0:Mesh") == str(mesh)
+    assert graph.get_property("Mixed", "Leaves:Type:0:Material") == str(materials["Foliage"]["id"])
+    stored = graph.root.find("Assets/Mesh/EmbeddedData_v7")
+    assert stored is not None and int(stored.get("NumVertices")) > 0

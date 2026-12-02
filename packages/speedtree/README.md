@@ -90,8 +90,10 @@ Windows or Linux with atomic renameat2 support and fails safely elsewhere.
    `inspect_graph` reads generators, links, materials and meshes;
    `inspect_properties` reads a generator's properties, filtered by `query`.
    `edit_graph` adds, duplicates, removes, connects, disconnects, renames,
-   hides, sets properties, replaces curves, creates materials and assigns
-   them, writing a **new** SPM/STT. A textured tree can be built from the
+   hides, sets properties, replaces curves, creates materials and material
+   sets, embeds OBJ meshes and assigns them, writing a **new** SPM/STT.
+   `create_leaf_mesh` and `create_texture` make rosette leaf meshes and
+   stylized bark and leaf textures. A textured tree can be built from the
    empty project with these alone; see the
    [authoring notes](src/dcc_mcp_speedtree/skills/speedtree-nodes/SKILL.md).
 2. `discover_content` locates installed SPM samples and Games/VFX presets;

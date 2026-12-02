@@ -152,7 +152,7 @@
     },
     {
       "name": "edit_graph",
-      "description": "Apply validated operations and write a new SPM or STT; the source is preserved. Operations: add, duplicate, remove, connect, disconnect, rename, set_hidden, set_property, set_curve, add_material, set_material. Generators are addressed by ID, by unique name, or by the alias given as node_id/new_id when they were added in the same call. See the skill notes for the fields of each operation.",
+      "description": "Apply validated operations and write a new SPM or STT; the source is preserved. Operations: add, duplicate, remove, connect, disconnect, rename, set_hidden, set_property, set_curve, add_material, add_material_set, set_material, add_mesh, set_mesh. Generators are addressed by ID, by unique name, or by the alias given as node_id/new_id when they were added in the same call. See the skill notes for the fields of each operation.",
       "input_schema": {
         "type": "object",
         "required": [
@@ -299,6 +299,197 @@
       "enforce_thread_affinity": true,
       "timeout_hint_secs": 30,
       "source_file": "scripts/inspect_authoring_catalog.py"
+    },
+    {
+      "name": "create_leaf_mesh",
+      "description": "Write a new OBJ of leaves fanned around a stem like a rosette (or one leaf with leaves=1), growing along +Y from the origin. Leaf-shaped geometry needs no opacity texture. Embed it with the add_mesh operation of edit_graph.",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "output_path"
+        ],
+        "properties": {
+          "output_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "leaves": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64,
+            "default": 7
+          },
+          "length": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 100,
+            "default": 1.0
+          },
+          "width": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 100,
+            "default": 0.32
+          },
+          "spread": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 120,
+            "default": 55
+          },
+          "droop": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1,
+            "default": 0.15
+          },
+          "fold": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1,
+            "default": 0.25
+          },
+          "point": {
+            "type": "number",
+            "minimum": 0.3,
+            "maximum": 2,
+            "default": 0.8
+          },
+          "segments": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 16,
+            "default": 5
+          },
+          "rings": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4,
+            "default": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "annotations": {
+        "read_only_hint": false,
+        "destructive_hint": false,
+        "idempotent_hint": false,
+        "open_world_hint": false
+      },
+      "execution": "sync",
+      "affinity": "any",
+      "enforce_thread_affinity": true,
+      "timeout_hint_secs": 30,
+      "source_file": "scripts/create_leaf_mesh.py"
+    },
+    {
+      "name": "create_texture",
+      "description": "Write a new stylized PNG. kind=streaks paints bark: base colour with darker accent and lighter highlight strokes, tiling. kind=gradient paints a leaf blade from base (stem) to accent (tip) with a highlight midrib. Colours are [r, g, b] in 0..1.",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "output_path",
+          "kind",
+          "base"
+        ],
+        "properties": {
+          "output_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "streaks",
+              "gradient"
+            ]
+          },
+          "base": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "accent": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "highlight": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 8,
+            "maximum": 2048,
+            "default": 256
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 8,
+            "maximum": 2048,
+            "default": 512
+          },
+          "seed": {
+            "type": "integer",
+            "default": 1
+          },
+          "density": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32,
+            "default": 4
+          },
+          "waviness": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 0.5,
+            "default": 0.04
+          },
+          "vein_width": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 0.5,
+            "default": 0.03
+          }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "annotations": {
+        "read_only_hint": false,
+        "destructive_hint": false,
+        "idempotent_hint": false,
+        "open_world_hint": false
+      },
+      "execution": "sync",
+      "affinity": "any",
+      "enforce_thread_affinity": true,
+      "timeout_hint_secs": 30,
+      "source_file": "scripts/create_texture.py"
     }
   ]
 }

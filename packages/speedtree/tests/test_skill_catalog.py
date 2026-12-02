@@ -21,7 +21,7 @@ def test_registered_contracts_preserve_read_only_hints_and_packaged_scripts(tmp_
         }
         assert server.load_skill("speedtree-official")
         actions = [a for a in server.list_actions("speedtree") if a.get("skill_name") in skills]
-        assert len(actions) == 30
+        assert len(actions) == 32
         action_names = {action["name"] for action in actions}
         assert {
             "speedtree_production__production_generate",
@@ -54,7 +54,12 @@ def test_registered_contracts_preserve_read_only_hints_and_packaged_scripts(tmp_
             assert action["annotations"]["read_only_hint"] is not (
                 mutating
                 or action["name"]
-                in {"speedtree_nodes__edit_graph", "speedtree_nodes__create_project"}
+                in {
+                    "speedtree_nodes__edit_graph",
+                    "speedtree_nodes__create_project",
+                    "speedtree_nodes__create_leaf_mesh",
+                    "speedtree_nodes__create_texture",
+                }
                 or action["name"]
                 in {
                     "speedtree_production__production_generate",

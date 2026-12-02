@@ -29,6 +29,12 @@ the result after every edit, or `speedtree-export` to export it.
 4. `inspect_properties` with a `query` finds the properties to tune; change
    them with `set_property` and `set_curve`.
 
+For a stylized tree, make the inputs first: `create_texture` paints bark
+(`streaks`) and leaf blades (`gradient`), and `create_leaf_mesh` writes a
+rosette of leaf-shaped polygons, so no opacity texture is needed. Then
+`add_mesh` embeds the OBJ, `add_material_set` mixes light and dark leaf
+materials, and `set_material` + `set_mesh` put them on the leaf generator.
+
 ```json
 [
   {"op": "add_material", "name": "Bark", "color_texture": "C:/tex/bark.png",
@@ -69,7 +75,10 @@ Do not invent IDs: the Modeler collapses every non-GUID ID into one on save.
 | `set_property` | `node_id`, `name`, `value`, optional `component` (default `Value`) |
 | `set_curve` | `node_id`, `name`, `points: [[x, y], ...]` with x rising within 0..1, optional `component` (default `ProfileSpline`) |
 | `add_material` | `name`, optional `color` `[r, g, b]` 0..1, `two_sided`, and textures: `color_texture`, `opacity_texture`, `normal_texture`, `gloss_texture`, `specular_texture`, `metallic_texture`, `subsurface_texture`, `subsurface_amount_texture`, `ao_texture`, `height_texture` |
-| `set_material` | `node_id`, `material` (name or ID), optional `slot` (default 0), `group` |
+| `add_material_set` | `name`, `members`: 2..16 material names or `{"material", "weight"}`; each leaf or branch gets one member at random by weight |
+| `set_material` | `node_id`, `material` (name or ID, a set included), optional `slot` (default 0), `group` |
+| `add_mesh` | `name`, `path` to an OBJ (triangles, quads or polygons; UVs used, normals optional); the geometry is stored in the project |
+| `set_mesh` | `node_id` of a leaf or frond generator, `mesh` (name or ID; `-10` restores the material's own mesh), optional `slot` |
 
 A whole call is applied or nothing is. `edit_graph` writes a new file and
 never touches its source; `live_apply` takes the same operations and edits the
@@ -98,11 +107,24 @@ along the generator's own length (a trunk `Skin:Radius:Absolute` profile of
 `CompoundParentSpline/Spline` varies it by position along the parent. A
 `Variance` component, where present, randomizes the value.
 
+## Meshes belong to materials
+
+The Modeler only lets a generator use a mesh that its material lists, and
+silently falls back to a flat card otherwise. `set_mesh` and `set_material`
+keep that list in step, so give the slot its material and its mesh with these
+two operations rather than with `set_property`. When the material is a set, the
+generator cannot name a mesh at all: the mesh becomes the primary mesh of every
+member and the generator's value stays `-10`.
+
+A mesh should grow from the origin along +Y, the way a leaf leaves its twig;
+`Leaves:Size` scales it. `create_leaf_mesh` follows that convention.
+
 ## Limits
 
-- Texture paths must exist; relative ones resolve against the source project.
-- Leaves use the generator's built-in card mesh; creating mesh assets and
-  cutouts is not implemented, nor adding a second material slot to a generator.
+- Texture and OBJ paths must exist; relative ones resolve against the source
+  project. Textures stay external files, meshes are copied into the project.
+- A generator has one material slot here; use a material set to mix materials.
+  Texture-derived cutouts, mesh LODs and anchors are not written.
 - SPM/STT XML versions 5 and 8 are an observed format, not a published SDK.
   File readback proves structure only; geometry exists once a Modeler has
   loaded the file. Verified with Modeler 10.2.0.
