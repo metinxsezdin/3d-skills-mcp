@@ -205,3 +205,39 @@ def test_installed_catalog_reports_failures_without_claiming_full_coverage(tmp_p
     assert catalog["generator_types"][0]["property_names"] == ["Enabled", "Spine:Length:Absolute"]
     assert catalog["failures"][0]["template"] == "templates/unreadable.stt"
     assert catalog["all_modeler_capabilities_exposed"] is False
+
+
+def test_edit_to_another_directory_keeps_texture_references_valid(tmp_path):
+    source_dir = tmp_path / "samples" / "Bush"
+    (source_dir / "Bark").mkdir(parents=True)
+    (source_dir / "Bark" / "Bark.png").write_bytes(b"png")
+    assets = (
+        "<Assets><Material_v8><Maps><Map><TexFilename>Bark/Bark.png</TexFilename></Map>"
+        "<Map><TexFilename>Bark/Gone.png</TexFilename></Map>"
+        "<Map><TexFilename></TexFilename></Map></Maps></Material_v8></Assets>"
+    )
+    source = document(source_dir / "bush.spm", node("root", "Tree"), extra=assets)
+    output = tmp_path / "work" / "edited.spm"
+    output.parent.mkdir()
+
+    result = edit_graph(source, output, [{"op": "rename", "node_id": "root", "name": "Bush"}])
+
+    assert result["texture_references"] == {"rebased": 1, "missing": ["Bark/Gone.png"]}
+    names = [e.text for e in SpeedTreeGraph.load(output).root.iter("TexFilename")]
+    assert names[0] == "../samples/Bush/Bark/Bark.png"
+    assert (output.parent / names[0]).resolve() == (source_dir / "Bark" / "Bark.png").resolve()
+    assert names[1:] == ["Bark/Gone.png", None]
+
+
+def test_edit_in_same_directory_leaves_texture_references_untouched(tmp_path):
+    assets = "<Assets><Material_v8><TexFilename>Bark.png</TexFilename></Material_v8></Assets>"
+    (tmp_path / "Bark.png").write_bytes(b"png")
+    source = document(tmp_path / "bush.spm", node("root", "Tree"), extra=assets)
+    output = tmp_path / "edited.spm"
+
+    result = edit_graph(source, output, [{"op": "rename", "node_id": "root", "name": "Bush"}])
+
+    assert result["texture_references"] == {"rebased": 0, "missing": []}
+    assert SpeedTreeGraph.load(output).root.findtext("Assets/Material_v8/TexFilename") == (
+        "Bark.png"
+    )

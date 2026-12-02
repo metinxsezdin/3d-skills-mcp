@@ -24,11 +24,13 @@ def inspect_properties(source_path, node_id):
 def edit_graph(source_path, output_path, operations):
     graph = SpeedTreeGraph.load(source_path)
     receipts = graph.apply(operations)
+    textures = graph.rebase_texture_paths(output_path)
     saved = graph.save(output_path)
     readback = SpeedTreeGraph.load(output_path)
     return {
         "output": saved,
         "operations": receipts,
+        "texture_references": textures,
         "graph": readback.inspect(),
         "source_modified": False,
         "live_probe_performed": False,

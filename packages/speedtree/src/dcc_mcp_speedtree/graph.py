@@ -11,10 +11,11 @@ import copy
 import gzip
 import hashlib
 import math
+import os
 import re
 import uuid
 import xml.etree.ElementTree as ET
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 # Modeler saves of large trees expand to >120 MB of XML; keep a bound against gzip bombs.
 MAX_XML_BYTES = 256 * 1024 * 1024
@@ -387,6 +388,47 @@ class SpeedTreeGraph:
             if extra is not None:
                 _text(extra, "m_bHasDescendants", str(identity in parents).lower())
 
+    def rebase_texture_paths(self, output_path):
+        """Keep relative ``TexFilename`` references valid from a new project location.
+
+        Modeler resolves texture paths against the project directory, so writing
+        an edited copy elsewhere would otherwise export meshes without textures.
+        References become relative to the new directory, or absolute when no
+        relative path exists (another drive). Missing textures are reported, not
+        rewritten.
+        """
+        if self.source is None:
+            return {"rebased": 0, "missing": []}
+        source_dir = self.source.parent
+        output_dir = Path(output_path).expanduser().resolve().parent
+        if output_dir == source_dir:
+            return {"rebased": 0, "missing": []}
+        rebased, missing = 0, set()
+        for element in self.root.iter("TexFilename"):
+            value = (element.text or "").strip()
+            if not value:
+                continue
+            win = PureWindowsPath(value)
+            if win.is_absolute() or win.drive or win.root:
+                continue
+            target = (source_dir / Path(*win.parts)).resolve()
+            if not target.is_file():
+                missing.add(value)
+                continue
+            try:
+                element.text = Path(os.path.relpath(target, output_dir)).as_posix()
+            except ValueError:
+                element.text = target.as_posix()
+            rebased += 1
+        return {"rebased": rebased, "missing": sorted(missing)}
+
+    def to_bytes(self):
+        """Serialize the validated graph as Modeler-readable compressed XML."""
+        self.validate()
+        return gzip.compress(
+            ET.tostring(self.root, encoding="utf-8", xml_declaration=True), mtime=0
+        )
+
     def save(self, output_path):
         output = Path(output_path).expanduser().resolve()
         if output.suffix.lower() not in {".spm", ".stt"}:
@@ -398,9 +440,7 @@ class SpeedTreeGraph:
         self.validate()
         if self.source and hashlib.sha256(self.source.read_bytes()).hexdigest() != self.source_hash:
             raise GraphError("Source changed since inspection")
-        payload = gzip.compress(
-            ET.tostring(self.root, encoding="utf-8", xml_declaration=True), mtime=0
-        )
+        payload = self.to_bytes()
         with output.open("xb") as stream:
             stream.write(payload)
         return {
