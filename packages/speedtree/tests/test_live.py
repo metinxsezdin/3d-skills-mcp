@@ -333,3 +333,23 @@ def test_calls_about_a_hidden_modeler_run_on_a_thread_bound_to_its_desktop(monke
     assert backend.dialogs(PID + 1, HWND) == []
     assert seen[0] == ("speedtree-hidden-desktop", live_win.HIDDEN_DESKTOP)
     assert seen[1] == (threading.current_thread().name, None)
+
+
+def test_open_declines_the_crash_recovery_question(modeler, tmp_path, monkeypatch):
+    executable = tmp_path / "SpeedTree_Modeler.exe"
+    executable.write_bytes(b"fixture; never launched")
+    monkeypatch.setenv("DCC_MCP_SPEEDTREE_EXECUTABLE", str(executable))
+    monkeypatch.setattr(live.time, "sleep", lambda _: None)
+    modeler.open_dialog = {"window_handle": DIALOG, "title": "Question"}
+    modeler.buttons = [(260, 135), (370, 135), (480, 135)]  # Yes, No (and delete), No
+    clicked = []
+
+    def click(hwnd, x, y):
+        clicked.append((hwnd, x, y))
+        modeler.open_dialog = None
+
+    modeler.click = click
+    opened = live.open_document(modeler.document, timeout_seconds=30, backend=modeler, hidden=True)
+
+    assert clicked == [(DIALOG, 480, 135)]  # the last button: neither load nor delete
+    assert opened["declined_recovery_prompts"][0]["answer"] == "No"

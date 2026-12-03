@@ -252,8 +252,11 @@ def open_document(
     else:
         pid = backend.launch(executable, project)
     deadline = time.monotonic() + timeout_seconds
+    declined = []
     while time.monotonic() < deadline:
         match = [i for i in backend.instances() if i["process_id"] == pid]
+        if match:
+            declined += _decline_recovery(backend, pid, match[0]["window_handle"])
         # The document tab appears before generation ends; the menus answer only after.
         if (
             match
@@ -263,13 +266,35 @@ def open_document(
             if background and not hidden and hasattr(backend, "send_to_back"):
                 backend.send_to_back(match[0]["window_handle"])
             _write_state(pid, path=str(project))
-            return {**match[0], "document_path": str(project), "documents": [project.name]}
+            result = {**match[0], "document_path": str(project), "documents": [project.name]}
+            if declined:
+                result["declined_recovery_prompts"] = declined
+            return result
         time.sleep(1.0)
     raise LiveError(
         "open_timeout",
         f"The Modeler did not show {project.name} within {timeout_seconds} seconds.",
         process_id=pid,
     )
+
+
+def _decline_recovery(backend, pid, hwnd):
+    """Answer the start-up crash-recovery question with its last button, "No".
+
+    The Modeler asks "Would you like to load this file now?" (Yes / No (and delete
+    the file) / No) when it finds a recovery file from an earlier crash, and waits.
+    "No" neither loads nor deletes that file. A started Modeler would otherwise sit
+    on the question (unseen, on the hidden desktop) until the open times out."""
+    declined = []
+    for dialog in backend.dialogs(pid, hwnd):
+        if dialog["title"] != "Question":
+            continue
+        evidence = backend.capture(dialog["window_handle"], _capture_path(), 1.0)
+        buttons = backend.dialog_buttons(dialog["window_handle"])
+        if len(buttons) == 3:
+            backend.click(dialog["window_handle"], *buttons[-1])
+            declined.append({"dialog_screenshot": evidence, "answer": "No"})
+    return declined
 
 
 def _reload(backend, instance, settle_seconds):
