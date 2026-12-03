@@ -443,6 +443,10 @@
                 },
                 "sun": {
                   "type": "number"
+                },
+                "projection": {
+                  "type": "string",
+                  "enum": ["perspective", "front", "side", "top"]
                 }
               },
               "additionalProperties": false

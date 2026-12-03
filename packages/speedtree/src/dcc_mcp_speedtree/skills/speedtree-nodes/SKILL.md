@@ -79,7 +79,7 @@ Do not invent IDs: the Modeler collapses every non-GUID ID into one on save.
 | `set_material` | `node_id`, `material` (name or ID, a set included), optional `slot` (default 0), `group` |
 | `add_mesh` | `name`, `path` to an OBJ (triangles, quads or polygons; UVs used, normals optional); the geometry is stored in the project |
 | `set_mesh` | `node_id` of a leaf or frond generator, `mesh` (name or ID; `-10` restores the material's own mesh), optional `slot` |
-| `set_view` | the camera the project opens with: `azimuth` (compass degrees, 0 = +X, 90 = +Y), `elevation` degrees, `distance`, `target [x, y, z]`; optional `background` (`"sky"` or `[r, g, b]`), `overlays` (false hides grid, ground, labels and the stats overlay), `ambient` and `sun` light intensity. Needs a project the Modeler has saved or the Blank template |
+| `set_view` | the camera the project opens with: `azimuth` (compass degrees, 0 = +X, 90 = +Y), `elevation` degrees, `distance`, `target [x, y, z]`; optional `background` (`"sky"` or `[r, g, b]`), `overlays` (false hides grid, ground, the ground-shadow disc, the wind fan icon, labels and the stats overlay), `ambient` and `sun` light intensity, `projection` (`perspective`, or the orthographic `front` (screen right = +X), `side` (screen right = +Y) and `top` views, which frame the tree themselves). Needs a project the Modeler has saved or the Blank template |
 
 A whole call is applied or nothing is. `edit_graph` writes a new file and
 never touches its source; `live_apply` takes the same operations and edits the

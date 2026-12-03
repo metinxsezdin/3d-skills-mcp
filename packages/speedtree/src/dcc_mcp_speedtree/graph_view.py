@@ -23,6 +23,7 @@ VIEW_FIELDS = {
     "overlays",
     "ambient",
     "sun",
+    "projection",
 }
 _CAMERA = "Window/Extra/Projection_Upper_Right/Camera"
 _OVERLAYS = (
@@ -34,7 +35,13 @@ _OVERLAYS = (
     "Viewport:Show ground",
     "Viewport:Show grid",
 )
+# Window/Extra/Current_Projection: which viewport the Modeler shows (observed, 10.2.0).
+# The orthographic ones fit the tree themselves; front looks along +Y (screen right = +X),
+# side looks along -X (screen right = +Y).
+_PROJECTIONS = {"top": "0", "front": "1", "perspective": "2", "side": "3"}
 _SKY, _COLOR = "0", "1"  # Viewport:Background:Style
+# DrawFlags bit that draws the grey ground-shadow disc under the tree (observed).
+_GROUND_DISC = 1 << 9
 _POSITION = re.compile(r"_node_\(X:([-\d.e+]+), Y:([-\d.e+]+), Z:([-\d.e+]+)\)$")
 
 
@@ -111,9 +118,12 @@ def set_view(graph, op):
         if element is None:
             raise GraphError(f"Saved camera has no {key}")
         element.text = f"{value:.7g}"
+    shown = op.get("projection", "perspective")
+    if shown not in _PROJECTIONS:
+        raise GraphError("projection must be perspective, front, side or top")
     projection = window.find("Extra/Current_Projection")
     if projection is not None:
-        projection.text = "2"  # the perspective view
+        projection.text = _PROJECTIONS[shown]
 
     viewport = {}
     if "background" in op:
@@ -129,6 +139,13 @@ def set_view(graph, op):
         for name in _OVERLAYS:
             on = op["overlays"]
             viewport[name] = ("1" if on else "0") if name.endswith("labels") else str(on).lower()
+        flags = graph.root.find("DrawFlags8/DrawFlags")
+        if flags is not None and (flags.text or "").strip().isdigit():
+            value = int(flags.text)
+            flags.text = str(value | _GROUND_DISC if on else value & ~_GROUND_DISC)
+        fan = graph.root.find("Fan/Hidden")  # the wind fan's viewport icon
+        if fan is not None:
+            fan.text = str(not on).lower()
     if viewport:
         _set_properties(window.find("Properties"), viewport)
 
@@ -146,6 +163,7 @@ def set_view(graph, op):
         "op": "set_view",
         "eye": [round(v, 4) for v in eye],
         "target": [float(v) for v in target],
+        "projection": shown,
     }
 
 

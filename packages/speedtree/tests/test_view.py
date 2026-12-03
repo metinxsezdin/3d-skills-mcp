@@ -39,6 +39,8 @@ def project(path, nodes=""):
         f"<Special_Camera_Attributes>{TRANSFORM}</Special_Camera_Attributes></Camera>"
         "</Projection_Upper_Right><Current_Projection>0</Current_Projection></Extra>"
         f"<Properties>{''.join(prop(n) for n in PROPERTIES)}</Properties></Window>"
+        "<DrawFlags8><DrawFlags>3615</DrawFlags></DrawFlags8>"
+        "<Fan><Hidden>false</Hidden></Fan>"
         "<Light><Properties>"
         f"{prop('Environment:Ambient:Intensity', '0.75')}"
         f"{prop('Environment:Directional:Intensity', '2')}</Properties></Light>"
@@ -109,6 +111,8 @@ def test_set_view_aims_the_saved_camera_and_hides_overlays(tmp_path):
     assert values["Viewport:Background:Style"] == "1"
     assert values["Viewport:Background:Color"] == "ff999999"
     assert values["Environment:Ambient:Intensity"] == "1.8"
+    assert root.findtext("DrawFlags8/DrawFlags") == str(3615 & ~512)
+    assert root.findtext("Fan/Hidden") == "true"
 
 
 @pytest.mark.parametrize(
@@ -120,6 +124,7 @@ def test_set_view_aims_the_saved_camera_and_hides_overlays(tmp_path):
         {"op": "set_view", "background": "night"},
         {"op": "set_view", "overlays": "no"},
         {"op": "set_view", "fov": 30},
+        {"op": "set_view", "projection": "iso"},
     ],
 )
 def test_invalid_view_is_rejected(tmp_path, op):
@@ -169,3 +174,13 @@ def test_edit_graph_schema_accepts_every_supported_operation_and_field():
     assert set(operations) <= set(item["properties"]["op"]["enum"])
     fields = set().union(*(f for _, f in operations.values()))
     assert fields <= set(item["properties"])
+
+
+@pytest.mark.parametrize("shown, index", [("front", "1"), ("side", "3"), ("top", "0")])
+def test_set_view_can_show_an_orthographic_view(tmp_path, shown, index):
+    result = edit_graph(
+        project(tmp_path / "a.spm"), tmp_path / "b.spm", [{"op": "set_view", "projection": shown}]
+    )
+    assert result["operations"][0]["projection"] == shown
+    root = ET.fromstring(gzip.decompress((tmp_path / "b.spm").read_bytes()))
+    assert root.findtext("Window/Extra/Current_Projection") == index
