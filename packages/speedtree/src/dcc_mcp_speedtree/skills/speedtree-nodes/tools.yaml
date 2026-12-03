@@ -771,6 +771,90 @@
       "enforce_thread_affinity": true,
       "timeout_hint_secs": 30,
       "source_file": "scripts/create_texture.py"
+    },
+    {
+      "name": "compare_to_reference",
+      "description": "Compare Modeler captures with a reference drawing, view by view (e.g. front and side). Each view is cut to the tree, scaled to the same height and aligned at the trunk's foot; returns IoU (tree, bark, foliage), extents, trunk edges and widths at 5..30% of the height, and median colours of bark and light/mid/dark leaves, and writes an overlay, a difference map (yellow both, red reference only, blue render only) and a side-by-side strip. Use reference_crop to cut one view (and its labels) out of a sheet. Needs the [compare] extra (Pillow, numpy).",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "views",
+          "output_dir"
+        ],
+        "properties": {
+          "views": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "required": [
+                "reference",
+                "render"
+              ],
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "reference": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "reference_crop": {
+                  "type": "array",
+                  "minItems": 4,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                "render": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "render_crop": {
+                  "type": "array",
+                  "minItems": 4,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "output_dir": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "default": "compare"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "annotations": {
+        "read_only_hint": false,
+        "destructive_hint": false,
+        "idempotent_hint": true,
+        "open_world_hint": false
+      },
+      "execution": "sync",
+      "affinity": "any",
+      "enforce_thread_affinity": true,
+      "timeout_hint_secs": 30,
+      "source_file": "scripts/compare_to_reference.py"
     }
   ]
 }

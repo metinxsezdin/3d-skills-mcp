@@ -159,3 +159,13 @@ def inspect_authoring_catalog(speedtree_root):
         "geometry_validation": "per_recipe_required",
         "live_probe_performed": False,
     }
+
+
+def compare_to_reference(views, output_dir, name="compare"):
+    """Overlay Modeler captures on a reference drawing; see reference.compare_views."""
+    from .reference import ReferenceError, compare_views
+
+    try:
+        return compare_views(views, output_dir, name)
+    except ReferenceError as exc:
+        raise GraphError(str(exc)) from exc

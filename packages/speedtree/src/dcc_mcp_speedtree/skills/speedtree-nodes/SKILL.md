@@ -134,6 +134,13 @@ at that side of the crown; one built around +Y is seen edge-on from the side.
 `live_save`, `inspect_nodes` reports where every generated branch and leaf
 starts, which tells you where a limb really went and where to aim the camera.
 
+To match a reference drawing, capture the Modeler in the `front` orthographic
+view (and the side, see below), then `compare_to_reference` with one entry per
+view: it aligns render and reference at the trunk's foot and height and returns
+IoU, extents, trunk widths and colour medians plus an overlay, a difference map
+and a side-by-side strip. Look at the images too: colour and texture changes
+barely move IoU. Needs the `[compare]` extra (Pillow, numpy).
+
 ## Exact branch shapes (hand-drawn spines)
 
 To make a branch follow a given curve (for example one traced from a front and
