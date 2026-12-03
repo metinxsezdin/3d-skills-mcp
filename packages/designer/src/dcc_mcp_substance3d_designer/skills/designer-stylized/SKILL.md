@@ -1,0 +1,41 @@
+---
+name: designer-stylized
+description: >-
+  Domain skill - build stylized (hand-painted look) tileable materials as editable
+  Substance 3D Designer graphs and render their PBR maps, e.g. painted tree bark for
+  SpeedTree or game assets.
+license: MIT
+compatibility: "Substance 3D Designer 12.1+; dcc-mcp-core 0.20.15+"
+allowed-tools: Python
+metadata:
+  dcc-mcp:
+    dcc: substance3d_designer
+    version: "0.9.0" # x-release-please-version
+    layer: domain
+    stage: authoring
+    search-hint: "substance designer stylized painted bark tree trunk tileable texture speedtree"
+    tags: "substance,designer,stylized,painted,bark,tree,tileable,speedtree"
+    tools: tools.yaml
+---
+
+# Designer Stylized
+
+`create_stylized_bark` builds a procedural graph of vertical, wavy bark ridges with
+painted light on one flank, shadow on the other, and fine fibres. Every map tiles in
+both directions.
+
+Graph: a `gradient_linear_2` triangle wave (no wrap seam) shaped into a ridge profile →
+horizontal `directionalwarp` driven by `perlin_noise_1` → height (× fibres) → `normal`
+and `ambient_occlusion_2`. Colour is a five-key gradient map over a shade value that
+mixes the fibre-free height with how much each flank faces the light (normal x).
+
+Match a reference by measurement, not by eye:
+
+1. Take the bark pixels of the reference and split them into luminance-percentile
+   classes 2-12, 20-35, 45-55, 70-82 and 93-99 %. Their median colours are the
+   `palette` (multiply by your renderer's lighting compensation if it has one).
+2. Render once, then set `tone_positions` to the 7/27/50/76/96th percentiles of the
+   returned Shade map and render again. Each palette colour then covers the same share
+   of pixels as in the reference.
+
+`normal_format` is `opengl` (SpeedTree, Unity, Blender) or `directx` (Unreal).

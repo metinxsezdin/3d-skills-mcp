@@ -1,0 +1,70 @@
+# Live Designer findings
+
+Observed with Substance 3D Designer 16.0.5 (embedded Python 3.13.9) on Windows 11,
+driving the embedded MCP server from outside. Read this before automating Designer.
+
+## Running Designer unattended
+
+- **Designer is single-instance per user.** A second launch finds the running instance
+  over IPC (`[IPC] Found instance PID: …` in `%LOCALAPPDATA%/Adobe/Adobe Substance 3D
+  Designer/16.0/log.txt`), hands it its arguments and exits. A Designer started without
+  the adapter therefore blocks the adapter's launcher. `tools/hidden_designer.py start`
+  refuses to start while another instance runs instead of waiting for nothing.
+- **Hidden desktop.** `tools/hidden_designer.py` starts Designer through the receipted
+  launcher on a separate, never-shown Windows desktop, so no window can appear on the
+  user's screen or take focus. Startup to a registered MCP service takes about 9 s.
+- **Window capture across desktops.** `GetWindowRect` and `PrintWindow` return nothing for
+  a window on another desktop. Capture from a thread attached with `SetThreadDesktop`
+  (`hidden_designer.py screenshot`).
+- **Editable installs.** `PYTHONPATH` does not process `.pth` files, so a
+  `pip install -e` adapter is invisible through site-packages alone and the plugin fails
+  with `ModuleNotFoundError`. The launcher now adds the adapter's source root.
+- **Bytecode cache.** Designer writes `__pycache__/*.pyc` into the plugin payload when it
+  imports the plugin. The receipt check ignores bytecode caches.
+- **Upgrade without a running Designer** rolls back, because verification needs a live
+  ping. `uninstall` + `install` keeps the files and reports `partial` until Designer runs.
+
+## MCP sessions
+
+- Skills load per MCP session. `tools/mcp_call.py --load <skill>` loads them in the
+  same session as the call. Tool names in `tools/list` are bare (`create_graph`).
+- Long tools return a job (`core_poll`); `mcp_call.py` polls `jobs_get_status` until a
+  terminal state.
+- `dcc_admin__reload_skills` picks up edited skill scripts without restarting Designer.
+
+## SD API pitfalls
+
+- **`APIException` derives from `BaseException`, not `Exception`.** `except Exception`
+  does not catch SDK errors; the job ends as "interrupted" with no traceback. Catch
+  `sd.api.apiexception.APIException` explicitly.
+- **`$outputsize` of a new graph is relative to its parent.** Setting log2 sizes without
+  first calling `setPropertyInheritanceMethod(prop, SDPropertyInheritanceMethod.Absolute)`
+  adds them to the parent size, clamped at 8192 px (`resolution=512` gave 8192×8192).
+- **Enum inputs.** Atomic-node enums (e.g. `blend.blendingmode`) need an `SDValueEnum`;
+  `SDValueInt` raises `InvalidType`. Enums declared inside a library package (e.g.
+  `gradient_linear_1.rotation`) are not registered globally (`sFromValueId` raises
+  `ItemNotFound`); those inputs take the enumerator's integer value as `SDValueInt`.
+  Choose the value class from `prop.getType()`.
+- There is no atomic `invert`; `levels` with `leveloutlow = 1`, `levelouthigh = 0` is 1 − x.
+- `perlin_noise` is shipped as `perlin_noise_1.sbs` / `perlin_noise_2.sbs`;
+  `directionalwarp` is an atomic node, not a library package.
+- **Sawtooth seams.** `gradient_linear_1` anti-aliases its 1 → 0 wrap, so the wrap pixel
+  is about 0.5. A gradient map that sends 0.5 to a bright value leaves a one-pixel bright
+  line at every wrap. Use the triangle wave `gradient_linear_2` (0 → 1 → 0) for shapes
+  that must be continuous.
+- `emboss` saturates fast (shadow to black at intensity 2+) and is hard to calibrate;
+  a gradient map over `height` mixed with the normal's x component gives measurable,
+  painted light and shadow on ridge flanks.
+
+## Matching a reference (stylized bark for SpeedTree)
+
+- Palette: luminance-percentile classes of the reference bark (2-12, 20-35, 45-55,
+  70-82, 93-99 %), class medians as colours. Tone positions: the same percentiles of the
+  shade map, so each colour covers the reference's share of pixels.
+- Close the loop on the render, not on the texture: compare the same classes in the
+  SpeedTree screenshots and scale each palette colour by want/got. The renderer adds
+  contrast of its own (the first texture-only calibration rendered 1.4–1.9× too dark in
+  the grooves and 1.25× too bright in the highlights).
+- Do not chase the groove class: much of its darkness is geometry shadow the texture
+  cannot remove. Correcting it made the groove colour brighter than the dark class and
+  pushed the mid tones 10 % too bright.

@@ -1,0 +1,102 @@
+tools:
+  - name: create_stylized_bark
+    description: Build an editable stylized-bark Designer graph (wavy ridges, painted light and shadow flanks, fine fibres) and render tileable BaseColor, Normal, Height and AO maps.
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [package_path, output_dir]
+      properties:
+        package_path:
+          type: string
+          description: Absolute .sbs path to save the graph package to.
+        output_dir:
+          type: string
+          description: Directory for the rendered PNG maps.
+        graph_identifier:
+          type: string
+          default: stylized_bark
+        resolution:
+          type: integer
+          enum: [256, 512, 1024, 2048]
+          default: 1024
+        strands:
+          type: integer
+          minimum: 1
+          maximum: 32
+          default: 6
+          description: Whole ridges across the tile (u direction).
+        fibres_per_strand:
+          type: integer
+          minimum: 0
+          maximum: 16
+          default: 5
+          description: Fine fibre grooves per ridge; 0 disables them.
+        waviness:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.12
+          description: Horizontal sway of the ridges, as a fraction of the tile width.
+        groove_width:
+          type: number
+          minimum: 0.02
+          maximum: 0.5
+          default: 0.35
+          description: Width of each ridge's sloped flank, as a fraction of one ridge; smaller gives flatter tops.
+        palette:
+          type: array
+          minItems: 5
+          maxItems: 5
+          description: Five RGB colours in 0..1 - groove, dark, mid, ridge, highlight - measured as luminance-percentile class medians of the reference bark.
+          items:
+            type: array
+            minItems: 3
+            maxItems: 3
+            items: {type: number, minimum: 0, maximum: 1}
+          default: [[0.21, 0.145, 0.094], [0.275, 0.2, 0.141], [0.345, 0.259, 0.184], [0.467, 0.357, 0.259], [0.604, 0.482, 0.357]]
+        tone_positions:
+          type: array
+          minItems: 5
+          maxItems: 5
+          items: {type: number, minimum: 0, maximum: 1}
+          default: [0.07, 0.27, 0.5, 0.76, 0.96]
+          description: Shade values where the palette colours sit. To match a reference, set them to the 7/27/50/76/96th percentiles of the returned Shade map.
+        light_side:
+          type: string
+          enum: [left, right]
+          default: left
+          description: Which flank of each ridge gets the painted light.
+        light_mix:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.5
+          description: Share of the light-facing term in the shade value (0 = height only).
+        normal_intensity:
+          type: number
+          minimum: 0
+          maximum: 50
+          default: 6
+        normal_format:
+          type: string
+          enum: [opengl, directx]
+          default: opengl
+        seed:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          default: 0
+        open_in_editor:
+          type: boolean
+          default: false
+    read_only: false
+    destructive: false
+    idempotent: false
+    execution: async
+    affinity: main
+    timeout_hint_secs: 300
+    source_file: scripts/create_stylized_bark.py
+    annotations:
+      read_only_hint: false
+      destructive_hint: false
+      idempotent_hint: false
