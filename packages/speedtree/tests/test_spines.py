@@ -159,3 +159,77 @@ def test_measure_needs_probe_leaves(tmp_path):
     source = project(tmp_path / "a.spm", node("limb", at("Limb", (0, 0, 0))))
     with pytest.raises(GraphError, match="probe leaves"):
         measure_spine_frames(source, ["Limb"])
+
+
+def probe_leaves(generator, prefix, start, frame, count=40):
+    corners = spines._polyline(spines.PROBE)
+    out = []
+    for k in range(count):
+        s = k / (count - 1) * (len(corners) - 1)
+        i = min(int(s), len(corners) - 2)
+        a, b = corners[i], corners[i + 1]
+        local = tuple(a[j] + (b[j] - a[j]) * (s - i) for j in range(3))
+        world = tuple(start[j] + sum(local[m] * frame[m][j] for m in range(3)) for j in range(3))
+        out.append(node(generator, at(prefix, world)))
+    return "".join(out)
+
+
+def test_a_badly_probed_branch_takes_its_roll_from_a_sibling(tmp_path):
+    turn = math.radians(30)
+    rolled = (
+        (math.cos(turn), math.sin(turn), 0.0),
+        (-math.sin(turn), math.cos(turn), 0.0),
+        (0.0, 0.0, 1.0),
+    )
+    generators = "".join(
+        f'<Generator Type="{kind}"><GUID>{guid}</GUID><Name>{name}</Name><Properties /></Generator>'
+        for kind, guid, name in (
+            ("Tree", "root", "Tree"),
+            ("Branch", "trunk", "Trunk"),
+            ("Branch", "limb", "Limb"),
+            ("Branch", "foot", "Root"),
+            ("Leaf", "pl", "Probe Limb"),
+            ("Leaf", "pr", "Probe Root"),
+        )
+    )
+    links = "".join(
+        f"<Link><SourceGUID>{a}</SourceGUID><TargetGUID>{b}</TargetGUID><GUID>k{i}</GUID></Link>"
+        for i, (a, b) in enumerate(
+            [
+                ("root", "trunk"),
+                ("trunk", "limb"),
+                ("trunk", "foot"),
+                ("limb", "pl"),
+                ("foot", "pr"),
+            ]
+        )
+    )
+    rng = random.Random(1)
+    scattered = "".join(  # a root probe that hit the ground: leaves anywhere
+        node("pr", at("Probe Root", (rng.uniform(-3, 3), rng.uniform(-3, 3), rng.uniform(0, 1))))
+        for _ in range(40)
+    )
+    nodes = (
+        node("trunk", at("Trunk", (0, 0, 0)))
+        + node("limb", at("Limb", (0, 0, 5)))
+        + node("foot", at("Root", (0, 0, 1)))
+        + probe_leaves("pl", "Probe Limb", (0, 0, 5), rolled)
+        + scattered
+    )
+    source = tmp_path / "a.spm"
+    source.write_bytes(
+        gzip.compress(
+            f'<SpeedTree Version="8"><Generators>{generators}</Generators><Links>{links}</Links>'
+            f"<Nodes>{nodes}</Nodes></SpeedTree>".encode()
+        )
+    )
+    drawn = tmp_path / "b.spm"  # the trunk's spine: straight up, start frame = world axes
+    edit_graph(
+        source, drawn, [{"op": "draw_spine", "node_id": "Trunk", "points": [[0, 0, 0], [0, 0, 10]]}]
+    )
+
+    frames = {f["name"]: f for f in measure_spine_frames(drawn, ["Limb", "Root"])["frames"]}
+    assert frames["Limb"]["method"] == "probe" and frames["Limb"]["error"] < 0.05
+    assert frames["Root"]["method"] == "sibling:Limb"
+    flat = [v for row in frames["Root"]["frame"] for v in row]
+    assert flat == pytest.approx([v for row in rolled for v in row], abs=2e-3)

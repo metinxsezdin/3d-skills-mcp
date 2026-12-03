@@ -374,10 +374,69 @@ def fit_frame(probes, start, starts=24, iterations=25):
     return best
 
 
+GOOD_FIT = 0.08  # probe fits are ~0.02..0.06 when every probe leaf is above ground
+
+
+def _decode(text):
+    raw = base64.b64decode(text or "")
+    values = struct.unpack(f"<{len(raw) // 4}f", raw)
+    return [tuple(values[i : i + 3]) for i in range(0, len(values) - 2, 3)]
+
+
+def _rotate_between(v, a, b):
+    """v turned by the smallest rotation taking unit vector a onto unit vector b."""
+    k = _cross(a, b)
+    sine = math.sqrt(_dot(k, k))
+    if sine < 1e-12:
+        return v
+    k = _scale(k, 1 / sine)
+    cosine = _dot(a, b)
+    return _add(
+        _add(_scale(v, cosine), _scale(_cross(k, v), sine)),
+        _scale(k, _dot(k, v) * (1 - cosine)),
+    )
+
+
+def _spine_frames(graph, generator):
+    """(point, frame) along a generator's drawn spine, its start frame carried along
+    by parallel transport; None unless its single node carries a HandDrawn spine."""
+    nodes = _nodes_of(graph, generator)
+    block = nodes[0].find("Extra/HandDrawn") if len(nodes) == 1 else None
+    if block is None:
+        return None
+    local = _decode(block.findtext("TransformedControlPoints"))
+    start = _decode(block.findtext("m_vecStartPos"))
+    rows = _decode(block.findtext("m_matStart"))
+    if len(local) < 4 or not start or len(rows) != 3:
+        return None
+    points = [_add(start[0], _apply(q, rows)) for q in bezier(local, 400)]
+    x, previous = rows[0], _norm(rows[2])
+    out = []
+    for a, b in zip(points, points[1:]):
+        tangent = _norm(_sub(b, a))
+        if tangent is None:
+            continue
+        x = _rotate_between(x, previous, tangent)
+        x = _norm(_sub(x, _scale(tangent, _dot(x, tangent)))) or x
+        out.append((a, (x, _cross(tangent, x), tangent)))
+        previous = tangent
+    return out
+
+
+def _carried_frame(spine, start):
+    return min(spine, key=lambda pair: sum((u - v) ** 2 for u, v in zip(pair[0], start)))[1]
+
+
 def measure_frames(graph, generator_ids):
-    """Fit the start frame of each generator from its ``Probe <name>`` leaves."""
+    """Fit the start frame of each generator from its ``Probe <name>`` leaves.
+
+    Children of one parent share how their frame is rolled against the parent's
+    spine frame. A branch whose probe fits badly (its probe hit the ground, as a
+    root's does) takes its frame from the best-fitting sibling: the parent's frame
+    carried to its own start, rolled like that sibling's."""
     names = {g.findtext("GUID"): g.findtext("Name") for g in graph._generators()}
     by_name = {v: k for k, v in names.items()}
+    parents = {link.findtext("TargetGUID"): link.findtext("SourceGUID") for link in graph._links()}
     result = []
     for generator in generator_ids:
         name = names[generator]
@@ -401,6 +460,33 @@ def measure_frames(graph, generator_ids):
                 "frame": [[round(v, 6) for v in row] for row in frame],
                 "error": round(error, 4),
                 "probe_leaves": len(leaves),
+                "method": "probe",
             }
         )
+    spines = {}
+    for entry in result:
+        if entry["error"] <= GOOD_FIT:
+            continue
+        parent = parents.get(entry["id"])
+        siblings = [
+            e
+            for e in result
+            if e is not entry and parents.get(e["id"]) == parent and e["error"] <= GOOD_FIT
+        ]
+        if parent is None or not siblings:
+            continue
+        if parent not in spines:
+            spines[parent] = _spine_frames(graph, parent)
+        spine = spines[parent]
+        if not spine:
+            continue
+        best = min(siblings, key=lambda e: e["error"])
+        carried = _carried_frame(spine, best["start"])
+        x = best["frame"][0]
+        roll = math.atan2(_dot(x, carried[1]), _dot(x, carried[0]))
+        own = _carried_frame(spine, entry["start"])
+        x = _add(_scale(own[0], math.cos(roll)), _scale(own[1], math.sin(roll)))
+        frame = (x, _cross(own[2], x), own[2])
+        entry["frame"] = [[round(v, 6) for v in row] for row in frame]
+        entry["method"] = f"sibling:{best['name']}"
     return result
