@@ -69,6 +69,17 @@ Behaviour:
 - The spine's length comes from the curve. `Spine:Length:Absolute` set to the curve's
   arc length is harmless.
 - Children such as twigs and leaves of a hand-drawn branch follow its drawn spine.
+- **How the frame behaves along a parent.** A child's frame z is exactly the
+  parent's drawn spine direction at the start point. Its x is the parent's frame
+  parallel-transported along the parent's spine, rolled by an angle that is
+  constant for all children of one parent: +51.5° for every trunk child, −98° for
+  every child of one limb, and so on. That roll is the Modeler's own and cannot be
+  derived from the curves, so the frame still has to be measured. One reliable
+  child per parent fixes it for its siblings, which helps for branches whose probe
+  would hit the ground, such as roots.
+- **`m_fAngleStartPercent` sets the roll.** With the Modeler sample's value
+  (1.44233811) the measured frames reproduce. With 0 the frame changes, so keep the
+  same value for probe and final curve (`draw_spine` writes the sample's value).
 - **Turning the whole tree:** a hand-drawn trunk ignores `Generation:Shared:Rotation`.
   Rotating only the trunk's `TransformedControlPoints` about its local z (vertical at
   the foot) turns the entire tree rigidly, because every child spine is stored
@@ -138,6 +149,9 @@ Implementation of the above (outside the package): `.dream-loop/product/skel.py`
   Modeler it starts) on a separate desktop: `CreateDesktopW` plus `CreateProcessW` with
   `STARTUPINFO.lpDesktop`. UI Automation and `PrintWindow` screenshots both work there
   (`.dream-loop/hidden.py`).
+- **A crash-recovery question blocks start-up.** When the Modeler finds a recovery
+  file (`~name.sbk`) it asks "Would you like to load this file now?" (Yes / No (and
+  delete the file) / No) and waits. `live_open` answers "No", which keeps the file.
 - **The File menu is empty while the Modeler computes.** After a reload, wait until Save
   appears before invoking it. That took 3–10 s on this tree, sometimes longer.
 - **Displacement shapes:** `Displacement:Shape:Amount` 2.0 ballooned the trunk foot,
