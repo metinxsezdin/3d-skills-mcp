@@ -1,10 +1,17 @@
-"""Build a soft, tileable trunk-lobe height map in Designer for geometric displacement.
+"""Build a soft trunk-lobe height map in Designer for geometric displacement.
 
-One broad lobe across U per tile: a wide rounded crown (white) falling into a narrower
-crevice (black) at u = 0 / 1, h(u) = ((1 - cos 2 pi u) / 2) ** crown_exponent. The crown
-wanders gently along V. Optionally the stylized bark's ridges (same graph and seed as
-create_stylized_bark) modulate it, height = lobe * (1 - m + m * ridge), so the crown
-carries the small ridges while the crevice stays black.
+One broad lobe across U per tile: a wide rounded crown falling into a narrower crevice
+at u = 0 / 1, h(u) = ((1 - cos 2 pi u) / 2) ** crown_exponent. The map tiles in U. Along
+V (row 0 = v 1 = top) it can carry:
+
+- a twist: phase = u + twist * v, so the crevice drifts by -twist tiles from foot to top;
+- a gentle sway, a crevice width that varies, and a soft secondary undulation;
+- the stylized bark's ridges (same graph and seed as create_stylized_bark), multiplied in
+  as lobe * (1 - m + m * ridge) so the crevice stays at its lowest value;
+- a contrast fade: per (v, contrast) keys the map eases towards ``fade_to``.
+
+Everything V-dependent before the twist is periodic in v, so the blur (which wraps) never
+mixes the foot with the top; the twist and the fade only act per row.
 """
 
 from __future__ import annotations
@@ -39,6 +46,26 @@ def wander_curve(x: float, phase: float) -> float:
     return raw(x) / peak
 
 
+def fade_contrast(v: float, keys) -> float:
+    """Contrast at v from (v, contrast) keys, eased (smoothstep) between keys."""
+    if not keys:
+        return 1.0
+    if v <= keys[0][0]:
+        return keys[0][1]
+    for (v0, c0), (v1, c1) in zip(keys, keys[1:]):
+        if v <= v1:
+            t = (v - v0) / (v1 - v0) if v1 > v0 else 1.0
+            return c0 + (c1 - c0) * t * t * (3 - 2 * t)
+    return keys[-1][1]
+
+
+def _fade_keys(value) -> list:
+    keys = sorted((float(v), float(c)) for v, c in (value or []))
+    if any(not 0 <= v <= 1 or not 0 <= c <= 1 for v, c in keys):
+        raise ValueError("fade keys must be [v, contrast] pairs within 0..1")
+    return keys
+
+
 def _ridge_keys(groove_width: float):
     spec = importlib.util.spec_from_file_location("_stylized_bark", BARK_SCRIPT)
     module = importlib.util.module_from_spec(spec)
@@ -52,32 +79,47 @@ def main(
     output_dir: str,
     resolution: int = 1024,
     crown_exponent: float = 0.6,
+    width_variation: float = 0.0,
+    twist: float = 0.0,
     wander: float = 0.05,
-    softness: float = 2.0,
+    undulation: float = 0.0,
+    softness_px: float = 6.0,
     ridge_mix: float = 0.15,
     ridge_strands: int = 6,
     ridge_groove_width: float = 0.35,
     ridge_waviness: float = 0.06,
-    ridge_softness: float = 8.0,
+    ridge_softness_px: float = 30.0,
+    fade=None,
+    fade_to: float = 0.5,
+    out_low: float = 0.0,
+    out_high: float = 1.0,
     seed: int = 0,
     file_name: str = "trunk_height",
     **_kwargs,
 ):
     try:
-        if int(resolution) not in {256, 512, 1024, 2048}:
+        size = int(resolution)
+        if size not in {256, 512, 1024, 2048}:
             raise ValueError("resolution must be 256, 512, 1024 or 2048")
         if not 0.1 <= float(crown_exponent) <= 4:
             raise ValueError("crown_exponent must lie in 0.1..4")
+        if not 0 <= float(width_variation) <= 0.8:
+            raise ValueError("width_variation must lie in 0..0.8")
+        if not -4 <= float(twist) <= 4:
+            raise ValueError("twist must lie in -4..4 tiles")
         if not 0 <= float(wander) <= 0.25:
             raise ValueError("wander must lie in 0..0.25 (fraction of the tile width)")
-        if not 0 <= float(softness) <= 32:
-            raise ValueError("softness must lie in 0..32")
-        if not 0 <= float(ridge_softness) <= 32:
-            raise ValueError("ridge_softness must lie in 0..32")
+        if not 0 <= float(undulation) <= 0.5:
+            raise ValueError("undulation must lie in 0..0.5")
+        if not 0 <= float(softness_px) <= 128 or not 0 <= float(ridge_softness_px) <= 128:
+            raise ValueError("softness_px and ridge_softness_px must lie in 0..128")
         if not 0 <= float(ridge_mix) <= 1:
             raise ValueError("ridge_mix must lie in 0..1")
         if not 1 <= int(ridge_strands) <= 32:
             raise ValueError("ridge_strands must lie in 1..32")
+        if not (0 <= float(out_low) < float(out_high) <= 1) or not 0 <= float(fade_to) <= 1:
+            raise ValueError("need 0 <= out_low < out_high <= 1 and fade_to within 0..1")
+        fade_keys = _fade_keys(fade)
         if not file_name.replace("_", "").replace("-", "").isalnum():
             raise ValueError("file_name may only contain letters, digits, '_' and '-'")
     except (TypeError, ValueError) as exc:
@@ -92,22 +134,27 @@ def main(
 
     from sd.api.apiexception import APIException  # derives from BaseException
 
+    settings = {
+        "size": size,
+        "exponent": float(crown_exponent),
+        "width_variation": float(width_variation),
+        "twist": float(twist),
+        "wander": float(wander),
+        "undulation": float(undulation),
+        "softness_px": float(softness_px),
+        "ridge_mix": float(ridge_mix),
+        "ridge_strands": int(ridge_strands),
+        "ridge_groove_width": float(ridge_groove_width),
+        "ridge_waviness": float(ridge_waviness),
+        "ridge_softness_px": float(ridge_softness_px),
+        "fade": fade_keys,
+        "fade_to": float(fade_to),
+        "out_low": float(out_low),
+        "out_high": float(out_high),
+        "seed": int(seed),
+    }
     try:
-        files = _build(
-            package_file,
-            texture_dir,
-            int(resolution),
-            float(crown_exponent),
-            float(wander),
-            float(softness),
-            float(ridge_mix),
-            int(ridge_strands),
-            float(ridge_groove_width),
-            float(ridge_waviness),
-            float(ridge_softness),
-            int(seed),
-            file_name,
-        )
+        files = _build(package_file, texture_dir, file_name, settings)
     except LookupError as exc:
         return skill_error("Designer node is unavailable", str(exc))
     except (Exception, APIException):  # noqa: BLE001 - SDK errors carry no location; return one
@@ -117,73 +164,98 @@ def main(
     )
 
 
-def _build(
-    package_file,
-    texture_dir,
-    size,
-    exponent,
-    wander,
-    softness,
-    ridge_mix,
-    strands,
-    groove,
-    waviness,
-    ridge_soft,
-    seed,
-    name,
-):
-    from dcc_mcp_substance3d_designer.stylized_graph import BLEND_MULTIPLY, GraphBuilder
+def _build(package_file, texture_dir, name, s):
+    from dcc_mcp_substance3d_designer.stylized_graph import BLEND_COPY, BLEND_MULTIPLY, GraphBuilder
 
-    g = GraphBuilder("trunk_height", size, size, bits16=True)
+    g = GraphBuilder("trunk_height", s["size"], s["size"], bits16=True)
+    seed = s["seed"]
+    # Designer's blur intensity is in 1/256 tile widths (a box of about that half-width).
+    px_to_blur = 256.0 / s["size"]
+
+    def blur(src, px, column, row):
+        node = g.atomic("blur", column, row)
+        g.connect(src, node, "input1")
+        g.set(node, intensity=px * px_to_blur)
+        return node
+
+    def shift(src, offset_of_v, span, column, row):
+        """Shift each row by offset_of_v(v) tile widths towards -u (|offset| <= span).
+
+        A directional warp moves content by intensity / 256 widths times its map, towards
+        -u. With intensity 512 * n and the map at 0.5 + offset / (2n) the shift is
+        n + offset widths, i.e. offset, for |offset| < n.
+        """
+        n = max(1, math.ceil(span + 0.01))
+        warp = g.atomic("directionalwarp", column, row)
+        amount = g.curve(v, lambda x: 0.5 + offset_of_v(x) / (2 * n), samples=129, column=column - 1, row=row + 1)
+        g.connect(src, warp, "input1")
+        g.connect(amount, warp, "inputintensity")
+        g.set(warp, intensity=512.0 * n, warpangle=0.0)
+        return warp
+
+    # v = 1 at row 0 (top), 0 at the bottom row (foot); gradient_linear_1 runs that way.
+    v = g.library("gradient_linear_1", 0, 8)
+    g.set(v, Tiling=1)
 
     # Lobe across u from the parabola p = 1 - (2u - 1)^2 (no wrap pixel; crevice on the edge).
     parabola = g.library("gradient_linear_2", 0, 0)
     g.set(parabola, Tiling=1)
     g.quarter_turn(parabola)
+    exponent = s["exponent"]
     lobe = g.curve(parabola, lambda p: lobe_profile(p, exponent), samples=65, column=1, row=0)
-
-    if wander > 0:
-        # Sway along v. A directional warp shifts by intensity / 256 widths times the map;
-        # intensity 512 with the map at 0.5 +- wander/2 shifts by 1 +- wander, i.e. +-wander
-        # around the unshifted lobe, so the crevice stays centred on u = 0 / 1.
-        v = g.library("gradient_linear_1", 0, 2)
-        g.set(v, Tiling=1)
-        sway = g.curve(v, lambda x: 0.5 + 0.5 * wander * wander_curve(x, 0.3 + seed), samples=65, column=1, row=2)
-        warp = g.atomic("directionalwarp", 3, 0)
-        g.connect(lobe, warp, "input1")
-        g.connect(sway, warp, "inputintensity")
-        g.set(warp, intensity=512.0, warpangle=0.0)
-        lobe = warp
-
+    if s["width_variation"] > 0:
+        # Crevice width wanders along v: blend a sharper and a blunter lobe (periodic in v).
+        k = s["width_variation"]
+        sharp = g.curve(parabola, lambda p: lobe_profile(p, exponent * (1 - k)), samples=65, column=1, row=1)
+        blunt = g.curve(parabola, lambda p: lobe_profile(p, exponent * (1 + k)), samples=65, column=1, row=2)
+        mix = g.curve(v, lambda x: 0.5 + 0.5 * wander_curve(x, 1.7 + seed), samples=65, column=1, row=3)
+        lobe = g.blend(blunt, sharp, BLEND_COPY, opacity=mix, column=2, row=1)
     height = lobe
-    if ridge_mix > 0:
-        # The stylized bark's flat ridge height: same nodes and seed as create_stylized_bark.
-        ridge_src = g.library("gradient_linear_2", 0, 4)
-        g.set(ridge_src, Tiling=strands)
-        g.quarter_turn(ridge_src)
-        ridges = g.gradient_map(ridge_src, _ridge_keys(groove), 1, 4)
-        noise = g.library("perlin_noise_1", 0, 6)
-        g.set(noise, **{"$randomseed": seed})
-        ridge_warp = g.atomic("directionalwarp", 3, 4)
-        g.connect(ridges, ridge_warp, "input1")
-        g.connect(noise, ridge_warp, "inputintensity")
-        g.set(ridge_warp, intensity=waviness * 256.0, warpangle=0.0)
-        ridge = ridge_warp
-        if ridge_soft > 0:
-            # The bark grooves are a few pixels wide; displaced only at vertices they alias,
-            # so round them into soft waves before mixing.
-            ridge = g.atomic("blur", 4, 4)
-            g.connect(ridge_warp, ridge, "input1")
-            g.set(ridge, intensity=ridge_soft)
-        # Multiply, not mix: a mix would lift the crevice floor to m * ridge.
-        ridge = g.levels(ridge, out_low=1.0 - ridge_mix, out_high=1.0, column=5, row=4)
-        height = g.blend(ridge, lobe, BLEND_MULTIPLY, column=5, row=2)
 
-    if softness > 0:
-        blur = g.atomic("blur", 6, 2)
-        g.connect(height, blur, "input1")
-        g.set(blur, intensity=softness)
-        height = blur
+    if s["undulation"] > 0:
+        # A soft secondary undulation: two shallow dips per lobe, off centre, swaying.
+        twin = g.library("gradient_linear_2", 0, 4)
+        g.set(twin, Tiling=2)
+        g.quarter_turn(twin)
+        dips = g.curve(twin, lambda p: math.sqrt(max(p, 0.0)), samples=33, column=1, row=4)
+        dips = shift(dips, lambda x: 0.22 + 0.08 * wander_curve(x, 2.9 + seed), 0.3, 2, 4)
+        dips = g.levels(dips, out_low=1.0 - s["undulation"], out_high=1.0, column=3, row=4)
+        height = g.blend(dips, height, BLEND_MULTIPLY, column=4, row=2)
+
+    if s["ridge_mix"] > 0:
+        # The stylized bark's flat ridge height: same nodes and seed as create_stylized_bark.
+        ridge_src = g.library("gradient_linear_2", 0, 6)
+        g.set(ridge_src, Tiling=s["ridge_strands"])
+        g.quarter_turn(ridge_src)
+        ridges = g.gradient_map(ridge_src, _ridge_keys(s["ridge_groove_width"]), 1, 6)
+        noise = g.library("perlin_noise_1", 0, 7)
+        g.set(noise, **{"$randomseed": seed})
+        ridge = g.atomic("directionalwarp", 2, 6)
+        g.connect(ridges, ridge, "input1")
+        g.connect(noise, ridge, "inputintensity")
+        g.set(ridge, intensity=s["ridge_waviness"] * 256.0, warpangle=0.0)
+        if s["ridge_softness_px"] > 0:
+            # Grooves a few pixels wide alias when displaced only at vertices: round them.
+            ridge = blur(ridge, s["ridge_softness_px"], 3, 6)
+        # Multiply, not mix: a mix would lift the crevice floor to m * ridge.
+        ridge = g.levels(ridge, out_low=1.0 - s["ridge_mix"], out_high=1.0, column=4, row=6)
+        height = g.blend(ridge, height, BLEND_MULTIPLY, column=5, row=2)
+
+    if s["softness_px"] > 0:
+        height = blur(height, s["softness_px"], 6, 2)
+
+    twist, wander = s["twist"], s["wander"]
+    if twist or wander:
+        # phase = u + twist * v: content moves towards -u by twist * v (+ the sway).
+        height = shift(height, lambda x: twist * x + wander * wander_curve(x, 0.3 + seed), abs(twist) + wander, 8, 2)
+
+    height = g.levels(height, out_low=s["out_low"], out_high=s["out_high"], column=9, row=2)
+    if s["fade"]:
+        # Ease towards fade_to: out = fade_to + contrast(v) * (height - fade_to).
+        flat = g.levels(height, out_low=s["fade_to"], out_high=s["fade_to"], column=10, row=3)
+        keys = s["fade"]
+        towards = g.curve(v, lambda x: 1.0 - fade_contrast(x, keys), samples=129, column=10, row=4)
+        height = g.blend(flat, height, BLEND_COPY, opacity=towards, column=11, row=2)
 
     g.output(name, height, "height", channels="L", color_space="Raw")
     return g.compute_and_save(package_file, texture_dir, "")

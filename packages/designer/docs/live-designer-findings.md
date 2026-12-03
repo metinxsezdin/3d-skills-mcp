@@ -94,5 +94,8 @@ driving the embedded MCP server from outside. Read this before automating Design
 - Mixing detail into a height map with a copy blend lifts the deepest point to m × detail
   (the lobe crevice sat at 0.09–0.15). Multiply by `levels(detail, out_low = 1 − m)`
   instead to keep it at 0.
+- `blur` intensity is in 1/256 tile widths: at 1024 px, intensity 2 fits a box of half-width
+  7 px and 6 fits 23 px. The blur wraps in V too, so blur before a twist or a fade that
+  breaks V tiling, while everything is still periodic in v.
 - The bark grooves are a few pixels wide. Displacement sampled at vertices aliases them,
   so blur the detail on its own before mixing it in.

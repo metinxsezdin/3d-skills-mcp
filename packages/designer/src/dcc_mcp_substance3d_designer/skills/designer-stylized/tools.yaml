@@ -166,7 +166,7 @@ tools:
       destructive_hint: false
       idempotent_hint: false
   - name: create_trunk_height
-    description: Build an editable trunk-lobe height graph and render one soft, tileable grayscale height map for geometric displacement - one broad lobe across U (wide crown, narrower crevice at u = 0/1) that wanders gently along V, optionally carrying the stylized bark's ridges.
+    description: Build an editable trunk-lobe height graph and render one soft grayscale height map for geometric displacement - one broad lobe across U (wide crown, narrower crevice at u = 0/1, tiles in U), optionally twisted, swaying and fading along V (row 0 = top), carrying the stylized bark's ridges.
     input_schema:
       type: object
       additionalProperties: false
@@ -188,24 +188,42 @@ tools:
           maximum: 4
           default: 0.6
           description: h(u) = ((1 - cos 2 pi u) / 2) ** crown_exponent; below 1 widens the crown and sharpens the crevice.
+        width_variation:
+          type: number
+          minimum: 0
+          maximum: 0.8
+          default: 0
+          description: Crevice width wandering along V, as the relative swing of crown_exponent.
+        twist:
+          type: number
+          minimum: -4
+          maximum: 4
+          default: 0
+          description: phase = u + twist * v, so the crevice drifts by -twist tiles from foot (v 0, bottom row) to top. A non-integer twist stops the map tiling in V.
         wander:
           type: number
           minimum: 0
           maximum: 0.25
           default: 0.05
-          description: Sideways sway of the lobe along V, +- this fraction of the tile width.
-        softness:
+          description: Sideways sway of the lobe along V, up to this fraction of the tile width.
+        undulation:
           type: number
           minimum: 0
-          maximum: 32
-          default: 2
-          description: Blur intensity of the final map; displacement samples only at vertices, so soft maps work best.
+          maximum: 0.5
+          default: 0
+          description: Depth of a soft secondary undulation (two shallow off-centre dips per lobe).
+        softness_px:
+          type: number
+          minimum: 0
+          maximum: 128
+          default: 6
+          description: Blur half-width in pixels; displacement samples only at vertices, so soft maps work best.
         ridge_mix:
           type: number
           minimum: 0
           maximum: 1
           default: 0.15
-          description: Depth of the stylized bark's ridges on the lobe, height = lobe * (1 - m + m * ridge); the crevice stays at 0 (0 disables them).
+          description: Depth of the stylized bark's ridges on the lobe, height = lobe * (1 - m + m * ridge); the crevice stays lowest (0 disables them).
         ridge_strands:
           type: integer
           minimum: 1
@@ -222,16 +240,41 @@ tools:
           minimum: 0
           maximum: 1
           default: 0.06
-        ridge_softness:
+        ridge_softness_px:
           type: number
           minimum: 0
-          maximum: 32
-          default: 8
-          description: Extra blur on the ridge component only, so the narrow bark grooves become soft waves.
+          maximum: 128
+          default: 30
+          description: Extra blur (pixels) on the ridge component only, so the narrow bark grooves become soft waves.
+        fade:
+          type: array
+          items:
+            type: array
+            items: {type: number, minimum: 0, maximum: 1}
+            minItems: 2
+            maxItems: 2
+          description: "[v, contrast] keys (v 0 = foot / bottom row, 1 = top), eased between keys; the map moves towards fade_to where contrast < 1."
+        fade_to:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.5
+        out_low:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0
+          description: Value of the crevice floor before the fade.
+        out_high:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 1
+          description: Value of the crown top before the fade.
         seed:
           type: integer
           default: 0
-          description: Seed of the ridge noise (same as create_stylized_bark seed) and the sway phase.
+          description: Seed of the ridge noise (same as create_stylized_bark seed) and the sway phases.
         file_name:
           type: string
           default: trunk_height

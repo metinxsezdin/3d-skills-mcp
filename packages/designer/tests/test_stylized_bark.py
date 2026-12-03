@@ -151,6 +151,8 @@ def test_trunk_wander_is_periodic_and_peaks_at_one():
         ({"wander": 0.5}, "wander"),
         ({"ridge_mix": 2}, "ridge_mix"),
         ({"file_name": "../x"}, "file_name"),
+        ({"fade": [[0.5, 2]]}, "fade"),
+        ({"out_low": 0.8, "out_high": 0.2}, "out_low"),
     ],
 )
 def test_trunk_parameters_fail_before_the_designer_sdk(tmp_path, args, message):
@@ -172,3 +174,14 @@ def test_trunk_tool_schema_matches_the_script():
     for name, prop in props.items():
         if "default" in prop:
             assert params[name].default == prop["default"], name
+
+
+def test_trunk_fade_eases_between_keys():
+    fade = _load_trunk().fade_contrast
+    keys = [(0.0, 1.0), (0.45, 1.0), (0.7, 0.25), (1.0, 0.25)]
+    assert fade(0.2, keys) == pytest.approx(1.0)
+    assert fade(0.45, keys) == pytest.approx(1.0)
+    assert fade(0.575, keys) == pytest.approx(0.625)
+    assert fade(0.7, keys) == pytest.approx(0.25)
+    assert fade(0.95, keys) == pytest.approx(0.25)
+    assert fade(0.3, []) == 1.0

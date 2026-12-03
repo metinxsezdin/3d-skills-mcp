@@ -42,11 +42,15 @@ Match a reference by measurement, not by eye:
 
 ## create_trunk_height
 
-`create_trunk_height` renders one soft, tileable grayscale height map for geometric
-displacement of a trunk: one broad lobe across U per tile,
-h(u) = ((1 - cos 2πu) / 2) ** `crown_exponent` (wide crown, narrower crevice at u = 0 / 1),
-swaying ±`wander` of the tile width along V. Set how many lobes go round the trunk with
-the displacement's U scale in SpeedTree. `ridge_mix` multiplies in the stylized bark's
-ridges (same nodes and seed as `create_stylized_bark`, so they line up with its maps),
-softened by `ridge_softness`; the crevice stays at 0. Displacement is sampled only at
-vertices, so keep the map soft (`softness`).
+`create_trunk_height` renders one soft grayscale height map for geometric displacement of
+a trunk: one broad lobe across U per tile, h(u) = ((1 - cos 2πu) / 2) ** `crown_exponent`
+(wide crown, narrower crevice at u = 0 / 1). It always tiles in U; set how many lobes go
+round the trunk with the displacement's U scale in SpeedTree.
+
+Along V (row 0 = v 1 = top) it can carry a `twist` (phase = u + twist·v, for a map fitted
+to the trunk once from foot to top), a `wander` sway, a varying crevice width
+(`width_variation`), a soft secondary `undulation`, and a contrast `fade` given as
+[v, contrast] keys that eases the map towards `fade_to`. `out_low` / `out_high` set the
+crevice and crown values. `ridge_mix` multiplies in the stylized bark's ridges (same nodes
+and seed as `create_stylized_bark`), softened by `ridge_softness_px`; the crevice stays
+lowest. Displacement is sampled only at vertices, so keep the map soft (`softness_px`).
