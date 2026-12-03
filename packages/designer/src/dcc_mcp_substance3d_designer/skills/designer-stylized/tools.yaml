@@ -165,3 +165,85 @@ tools:
       read_only_hint: false
       destructive_hint: false
       idempotent_hint: false
+  - name: create_trunk_height
+    description: Build an editable trunk-lobe height graph and render one soft, tileable grayscale height map for geometric displacement - one broad lobe across U (wide crown, narrower crevice at u = 0/1) that wanders gently along V, optionally carrying the stylized bark's ridges.
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [package_path, output_dir]
+      properties:
+        package_path:
+          type: string
+          description: Absolute .sbs path to save the graph package to.
+        output_dir:
+          type: string
+          description: Directory for the rendered PNG map.
+        resolution:
+          type: integer
+          enum: [256, 512, 1024, 2048]
+          default: 1024
+        crown_exponent:
+          type: number
+          minimum: 0.1
+          maximum: 4
+          default: 0.6
+          description: h(u) = ((1 - cos 2 pi u) / 2) ** crown_exponent; below 1 widens the crown and sharpens the crevice.
+        wander:
+          type: number
+          minimum: 0
+          maximum: 0.25
+          default: 0.05
+          description: Sideways sway of the lobe along V, +- this fraction of the tile width.
+        softness:
+          type: number
+          minimum: 0
+          maximum: 32
+          default: 2
+          description: Blur intensity of the final map; displacement samples only at vertices, so soft maps work best.
+        ridge_mix:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.15
+          description: Depth of the stylized bark's ridges on the lobe, height = lobe * (1 - m + m * ridge); the crevice stays at 0 (0 disables them).
+        ridge_strands:
+          type: integer
+          minimum: 1
+          maximum: 32
+          default: 6
+          description: Bark ridges across the tile; match create_stylized_bark strands.
+        ridge_groove_width:
+          type: number
+          minimum: 0.02
+          maximum: 0.5
+          default: 0.35
+        ridge_waviness:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.06
+        ridge_softness:
+          type: number
+          minimum: 0
+          maximum: 32
+          default: 8
+          description: Extra blur on the ridge component only, so the narrow bark grooves become soft waves.
+        seed:
+          type: integer
+          default: 0
+          description: Seed of the ridge noise (same as create_stylized_bark seed) and the sway phase.
+        file_name:
+          type: string
+          default: trunk_height
+          description: Written as <file_name>.png (letters, digits, '_' and '-').
+    read_only: false
+    destructive: false
+    idempotent: false
+    execution: async
+    affinity: main
+    timeout_hint_secs: 300
+    source_file: scripts/create_trunk_height.py
+    annotations:
+      read_only_hint: false
+      destructive_hint: false
+      idempotent_hint: false

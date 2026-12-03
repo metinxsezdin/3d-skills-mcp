@@ -83,3 +83,16 @@ driving the embedded MCP server from outside. Read this before automating Design
 - Palette work on bark: the render's shading pulls the dark class down and the mid class
   up, so per-class gains drive them apart. Keep the palette monotonic in luminance and put
   dark and mid close together (round sd4: mid 3 %, ridge and highlight within 2 %).
+
+## Trunk height (displacement)
+
+- `directionalwarp` shifts by `intensity` / 256 tile widths times its intensity map
+  (measured: sway curve correlation 0.998, RMS error 2 px at 1024). A map in 0..1 only
+  shifts one way, so a centred sway uses `intensity` 512 and the map at 0.5 ± w/2: the
+  shift is 1 ± w tile widths, i.e. ± w around the unshifted pattern. Build that graph in
+  16 bits; 8 bits quantise the map to steps of about 8 px.
+- Mixing detail into a height map with a copy blend lifts the deepest point to m × detail
+  (the lobe crevice sat at 0.09–0.15). Multiply by `levels(detail, out_low = 1 − m)`
+  instead to keep it at 0.
+- The bark grooves are a few pixels wide. Displacement sampled at vertices aliases them,
+  so blur the detail on its own before mixing it in.

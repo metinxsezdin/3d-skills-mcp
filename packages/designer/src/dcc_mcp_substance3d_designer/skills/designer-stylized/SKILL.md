@@ -39,3 +39,14 @@ Match a reference by measurement, not by eye:
    of pixels as in the reference.
 
 `normal_format` is `opengl` (SpeedTree, Unity, Blender) or `directx` (Unreal).
+
+## create_trunk_height
+
+`create_trunk_height` renders one soft, tileable grayscale height map for geometric
+displacement of a trunk: one broad lobe across U per tile,
+h(u) = ((1 - cos 2πu) / 2) ** `crown_exponent` (wide crown, narrower crevice at u = 0 / 1),
+swaying ±`wander` of the tile width along V. Set how many lobes go round the trunk with
+the displacement's U scale in SpeedTree. `ridge_mix` multiplies in the stylized bark's
+ridges (same nodes and seed as `create_stylized_bark`, so they line up with its maps),
+softened by `ridge_softness`; the crevice stays at 0. Displacement is sampled only at
+vertices, so keep the map soft (`softness`).
