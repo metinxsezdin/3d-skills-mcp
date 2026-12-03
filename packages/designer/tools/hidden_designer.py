@@ -21,6 +21,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from ctypes import wintypes
 from pathlib import Path
@@ -89,6 +90,7 @@ user32.CreateDesktopW.argtypes = [
 user32.OpenDesktopW.restype = wintypes.HANDLE
 user32.OpenDesktopW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
 user32.CloseDesktop.argtypes = [wintypes.HANDLE]
+user32.SetThreadDesktop.argtypes = [wintypes.HANDLE]
 WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 user32.EnumDesktopWindows.argtypes = [wintypes.HANDLE, WNDENUMPROC, wintypes.LPARAM]
 user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
@@ -302,15 +304,56 @@ def windows() -> int:
     return 0
 
 
+def _on_hidden_desktop(function, *args):
+    """Run function on a fresh thread attached to the hidden desktop.
+
+    Window geometry and PrintWindow do not work across desktops, so capture must run
+    from a thread that lives on the same desktop as Designer.
+    """
+    outcome: dict = {}
+
+    def run() -> None:
+        desk = user32.OpenDesktopW(DESKTOP, 0, False, GENERIC_ALL)
+        try:
+            if not desk or not user32.SetThreadDesktop(desk):
+                raise OSError(ctypes.get_last_error(), "cannot attach to the hidden desktop")
+            outcome["value"] = function(*args)
+        except BaseException as exc:  # handed back to the caller
+            outcome["error"] = exc
+        finally:
+            if desk:
+                user32.CloseDesktop(desk)
+
+    thread = threading.Thread(target=run)
+    thread.start()
+    thread.join()
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome["value"]
+
+
 def screenshot(out: Path) -> int:
+    return _on_hidden_desktop(_screenshot, out)
+
+
+def _screenshot(out: Path) -> int:
     candidates = [w for w in _hidden_windows() if w[2] and w[1]]
     if not candidates:
         print("no visible Designer window on the hidden desktop", file=sys.stderr)
         return 1
-    hwnd = next((w[0] for w in candidates if "Designer" in w[1]), candidates[0][0])
+
+    def area(hwnd: int) -> int:
+        rect = wintypes.RECT()
+        user32.GetWindowRect(hwnd, ctypes.byref(rect))
+        return (rect.right - rect.left) * (rect.bottom - rect.top)
+
+    hwnd = max((w[0] for w in candidates if "Designer" in w[1]), key=area, default=candidates[0][0])
     rect = wintypes.RECT()
     user32.GetWindowRect(hwnd, ctypes.byref(rect))
     w, h = rect.right - rect.left, rect.bottom - rect.top
+    if w <= 0 or h <= 0:
+        print("Designer window has no size", file=sys.stderr)
+        return 1
     hdc = user32.GetDC(hwnd)
     mem = gdi32.CreateCompatibleDC(hdc)
     bmp = gdi32.CreateCompatibleBitmap(hdc, w, h)
