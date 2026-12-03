@@ -290,3 +290,57 @@ tools:
       read_only_hint: false
       destructive_hint: false
       idempotent_hint: false
+  - name: create_lobed_bark
+    description: Build an editable lobed-bark Designer graph and render a matched set on one layout, tiling in U and V - painted colour (stylized bark body, darker crevice band, lit and shaded crown flanks), an OpenGL normal from the crisp combined height, and a soft height for displacement. One broad lobe across U, crevice at u = 0/1.
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [package_path, output_dir]
+      properties:
+        package_path: {type: string, description: Absolute .sbs path to save the graph package to.}
+        output_dir: {type: string, description: Directory for the rendered PNG maps.}
+        resolution: {type: integer, enum: [256, 512, 1024, 2048], default: 1024}
+        file_prefix: {type: string, default: bark_lobed, description: "Writes <prefix>.png (colour), <prefix>_n.png and <prefix>_height.png."}
+        crown_exponent: {type: number, minimum: 0.1, maximum: 4, default: 0.6, description: "Lobe h(u) = ((1 - cos 2 pi u) / 2) ** crown_exponent."}
+        width_variation: {type: number, minimum: 0, maximum: 0.8, default: 0.35, description: Crevice width wandering along V (relative swing of crown_exponent).}
+        wander: {type: number, minimum: 0, maximum: 0.25, default: 0.02, description: Periodic sideways sway of the lobe along V (fraction of the tile width).}
+        undulation: {type: number, minimum: 0, maximum: 0.5, default: 0.06, description: Depth of a soft secondary undulation (two shallow off-centre dips per lobe).}
+        strands: {type: integer, minimum: 1, maximum: 32, default: 4, description: Bark ridges across the tile.}
+        fibres_per_strand: {type: integer, minimum: 0, maximum: 16, default: 5, description: Fine fibre grooves per ridge (normal only).}
+        waviness: {type: number, minimum: 0, maximum: 1, default: 0.06}
+        groove_width: {type: number, minimum: 0.02, maximum: 0.5, default: 0.35}
+        palette:
+          type: array
+          minItems: 5
+          maxItems: 5
+          items: {type: array, minItems: 3, maxItems: 3, items: {type: number, minimum: 0, maximum: 1}}
+          description: Bark body colours (groove, dark, mid, ridge, highlight); defaults to the calibrated round sd4.
+        tone_positions:
+          type: array
+          minItems: 5
+          maxItems: 5
+          items: {type: number, minimum: 0, maximum: 1}
+          description: Shade values of the palette colours; defaults to round sd4.
+        light_mix: {type: number, minimum: 0, maximum: 1, default: 0.5}
+        crevice_dark: {type: number, minimum: 0, maximum: 1, default: 0.45, description: Colour factor at the bottom of the crevice.}
+        crevice_width: {type: number, minimum: 0.02, maximum: 1, default: 0.4, description: Lobe height where the crevice darkening has eased out.}
+        highlight: {type: number, minimum: 0, maximum: 1, default: 0.45, description: Opacity of the painted highlight on the lit crown flank.}
+        shadow: {type: number, minimum: 0, maximum: 1, default: 0.15, description: Darkening of the opposite crown flank.}
+        light_side: {type: string, enum: [left, right], default: left, description: Screen side (-u = left) of the lit flank.}
+        height_ridge_mix: {type: number, minimum: 0, maximum: 1, default: 0.08, description: Share of the bark ridges in the displacement height, multiplied in.}
+        height_ridge_softness_px: {type: number, minimum: 0, maximum: 128, default: 16}
+        height_softness_px: {type: number, minimum: 0, maximum: 128, default: 6}
+        normal_intensity: {type: number, minimum: 0, maximum: 50, default: 6, description: Normal strength of the lobe and of the bark height (ridges + fibres) each, as in create_stylized_bark.}
+        seed: {type: integer, default: 0}
+        debug: {type: boolean, default: false, description: Also write the lobe slope, lobe, body and shade maps.}
+    read_only: false
+    destructive: false
+    idempotent: false
+    execution: async
+    affinity: main
+    timeout_hint_secs: 300
+    source_file: scripts/create_lobed_bark.py
+    annotations:
+      read_only_hint: false
+      destructive_hint: false
+      idempotent_hint: false

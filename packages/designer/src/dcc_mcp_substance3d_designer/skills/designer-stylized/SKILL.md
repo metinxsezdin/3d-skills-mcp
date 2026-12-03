@@ -54,3 +54,14 @@ to the trunk once from foot to top), a `wander` sway, a varying crevice width
 crevice and crown values. `ridge_mix` multiplies in the stylized bark's ridges (same nodes
 and seed as `create_stylized_bark`), softened by `ridge_softness_px`; the crevice stays
 lowest. Displacement is sampled only at vertices, so keep the map soft (`softness_px`).
+
+## create_lobed_bark
+
+`create_lobed_bark` renders a matched set on one layout that tiles in U and V, for a trunk
+whose UVs wrap U a whole number of times around it: `<prefix>.png` (colour),
+`<prefix>_n.png` (OpenGL normal) and `<prefix>_height.png` (soft displacement height). One
+broad lobe across U carries the stylized bark (defaults: the calibrated round sd4, 4 ridges
+per tile). The colour paints the lobe: the crevice band darkens to `crevice_dark` × the
+body, the crown's lit flank (`light_side`, screen left = −u) gets the palette highlight at
+`highlight` opacity, and the other flank darkens by `shadow`. Because colour, normal and
+height come from one graph, the painted crevice lines up with the displaced one.

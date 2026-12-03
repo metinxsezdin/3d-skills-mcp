@@ -185,3 +185,54 @@ def test_trunk_fade_eases_between_keys():
     assert fade(0.7, keys) == pytest.approx(0.25)
     assert fade(0.95, keys) == pytest.approx(0.25)
     assert fade(0.3, []) == 1.0
+
+
+LOBED = SKILL / "scripts" / "create_lobed_bark.py"
+
+
+def _load_lobed():
+    spec = importlib.util.spec_from_file_location("create_lobed_bark", LOBED)
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_lobed_bark_defaults_are_the_sd4_bark():
+    module = _load_lobed()
+    assert len(module.SD4_PALETTE) == 5
+    assert list(module.SD4_TONE_POSITIONS) == sorted(module.SD4_TONE_POSITIONS)
+    lum = [0.2126 * r + 0.7152 * g + 0.0722 * b for r, g, b in module.SD4_PALETTE]
+    assert lum == sorted(lum)  # monotonic palette (see docs/live-designer-findings.md)
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        ({"resolution": 300}, "resolution"),
+        ({"palette": [[0.1, 0.1, 0.1]]}, "palette"),
+        ({"tone_positions": [0.9, 0.1, 0.2, 0.3, 0.4]}, "tone_positions"),
+        ({"crevice_dark": 2}, "crevice_dark"),
+        ({"light_side": "up"}, "light_side"),
+        ({"file_prefix": "../x"}, "file_prefix"),
+    ],
+)
+def test_lobed_parameters_fail_before_the_designer_sdk(tmp_path, args, message):
+    result = _load_lobed().main(package_path=str(tmp_path / "b.sbs"), output_dir=str(tmp_path / "maps"), **args)
+    assert result["success"] is False
+    assert message in result["error"]
+    assert not (tmp_path / "maps").exists()
+
+
+def test_lobed_tool_schema_matches_the_script():
+    import inspect
+
+    tools = yaml.safe_load((SKILL / "tools.yaml").read_text(encoding="utf-8"))["tools"]
+    tool = next(t for t in tools if t["name"] == "create_lobed_bark")
+    main = _load_lobed().main
+    params = inspect.signature(getattr(main, "__wrapped__", main)).parameters
+    props = tool["input_schema"]["properties"]
+    assert set(props) == set(params) - {"_kwargs"}
+    for name, prop in props.items():
+        if "default" in prop:
+            assert params[name].default == prop["default"], name

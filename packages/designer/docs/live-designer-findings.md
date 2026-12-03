@@ -99,3 +99,7 @@ driving the embedded MCP server from outside. Read this before automating Design
   breaks V tiling, while everything is still periodic in v.
 - The bark grooves are a few pixels wide. Displacement sampled at vertices aliases them,
   so blur the detail on its own before mixing it in.
+- A normal map amplifies derivatives: the sway and width curves are piecewise linear in v,
+  so their slope steps every few rows. At intensity 75 (sd4's 6 ÷ an 8 % ridge share)
+  those steps became horizontal bands; normalising the lobe and the bark height at equal
+  weight with intensity 12 removed them (green row-mean std 15.7 → 0.8; sd4 0.3).
