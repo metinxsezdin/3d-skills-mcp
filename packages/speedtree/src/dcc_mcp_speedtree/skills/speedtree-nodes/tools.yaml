@@ -797,7 +797,7 @@
     },
     {
       "name": "compare_to_reference",
-      "description": "Compare Modeler captures with a reference drawing, view by view (e.g. front and side). Each view is cut to the tree, scaled to the same height and aligned at the trunk's foot; returns IoU (tree, bark, foliage), extents, trunk edges and widths at 5..30% of the height, and median colours of bark and light/mid/dark leaves, and writes an overlay, a difference map (yellow both, red reference only, blue render only) and a side-by-side strip. Use reference_crop to cut one view (and its labels) out of a sheet. Needs the [compare] extra (Pillow, numpy).",
+      "description": "Compare Modeler captures with a reference drawing, view by view (e.g. front and side). Each view is cut to the tree, scaled to the same height and aligned at the trunk's foot; returns IoU (tree, bark, foliage), extents, trunk edges and widths at 5..30% of the height, the bark grooves' lean per height band for both (to match the trunk's twist), and median colours of bark and light/mid/dark leaves, and writes an overlay, a difference map (yellow both, red reference only, blue render only) and a side-by-side strip. Use reference_crop to cut one view (and its labels) out of a sheet. Needs the [compare] extra (Pillow, numpy).",
       "input_schema": {
         "type": "object",
         "required": [
@@ -881,7 +881,7 @@
     },
     {
       "name": "analyze_reference",
-      "description": "Read a reference tree drawing, view by view (label front/side, crop to cut a view and its labels out of a sheet): the trunk foot, tree top and height, the trunk's centreline and width from the foot up to where it forks, centres and radii of the light leaf clusters, and median colours. With a front and a side view it also drafts a skeleton (pixels; origin and units_per_px for tree_height scene units): the trunk paired by height and the clusters paired by height (check the pairing: heights alone can mismatch). Limbs are not traced. Needs the [compare] extra (Pillow, numpy).",
+      "description": "Read a reference tree drawing, view by view (label front/side, crop to cut a view and its labels out of a sheet): the trunk foot, tree top and height, the trunk's centreline and width from the foot up to where it forks, how its bark grooves lean per height band (twist: degrees from the trunk's axis, + = leaning right going up), centres and radii of the light leaf clusters, and median colours. With a front and a side view it also drafts a skeleton (pixels; origin and units_per_px for tree_height scene units): the trunk paired by height and the clusters paired by height (check the pairing: heights alone can mismatch). Limbs are not traced. Needs the [compare] extra (Pillow, numpy).",
       "input_schema": {
         "type": "object",
         "required": [

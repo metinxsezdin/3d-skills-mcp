@@ -122,3 +122,24 @@ def test_analyze_reads_the_trunk_and_clusters_and_drafts_a_skeleton(tmp_path):
     assert len(draft["clumps"]) == 2
     left = min(draft["clumps"], key=lambda c: c["front"][0])
     assert left["side"][0] == pytest.approx(90, abs=6)  # paired by height
+
+
+@pytest.mark.parametrize("lean", [25, -25])
+def test_grooves_report_how_the_bark_lines_lean(tmp_path, lean):
+    import math
+
+    image = Image.new("RGB", (400, 400), BACK)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle([170, 60, 230, 380], fill=(120, 82, 50))  # an upright trunk
+    slope = math.tan(math.radians(lean))
+    for k in range(-40, 40):  # dark grooves leaning `lean` degrees (right going up if +)
+        x0 = 170 + k * 9
+        draw.line([(x0, 380), (x0 + slope * 320, 60)], fill=(70, 45, 28), width=2)
+    draw.rectangle([0, 0, 169, 400], fill=BACK)
+    draw.rectangle([231, 0, 400, 400], fill=BACK)
+    draw.ellipse([120, 20, 280, 90], fill=(90, 160, 40))
+    image.save(tmp_path / "t.png")
+    read = analyze_reference([{"reference": str(tmp_path / "t.png")}])["views"]["view 1"]
+    angles = [g["angle"] for g in read["trunk_grooves"]]
+    assert angles and all(abs(a - lean) < 4 for a in angles[:-1])  # top band meets the crown
+    assert abs(angles[-1] - lean) < 8

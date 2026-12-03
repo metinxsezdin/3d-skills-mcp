@@ -197,6 +197,10 @@ def compare_views(views, output_dir, name="compare"):
                     "reference": _trunk(clean["bark"][0]),
                     "render": _trunk(clean["bark"][1]),
                 },
+                "trunk_grooves": {
+                    "reference": _view_reading(want, (0, 0))["trunk_grooves"],
+                    "render": _view_reading(got, (0, 0))["trunk_grooves"],
+                },
                 "colours": {"reference": _colours(want, wm), "render": _colours(got, gm)},
             }
         )
@@ -291,6 +295,51 @@ def _clumps(light, height, offset, scale=4):
     return clumps
 
 
+def _grooves(rgb, bark, trace, foot_y, height, bands=8):
+    """How the bark lines run on the trunk, per height band from above the roots up to
+    the fork: their angle from the trunk's axis in degrees (+ = leaning right going
+    up) and how clearly they share it (coherence 0..1). Only the middle 60% of the
+    trunk's width counts, away from the silhouette. A twisted trunk shows grooves
+    leaning one way; a helix leans the same way seen from any side."""
+    np, Image, ImageFilter = _libraries()
+    if len(trace) < 10:
+        return []
+    inner = np.zeros_like(bark)
+    axis = {}
+    for y, centre, width in trace:
+        a, b = int(centre - 0.3 * width), int(centre + 0.3 * width)
+        inner[y, a : b + 1] = bark[y, a : b + 1]
+        axis[y] = centre
+    gray = np.asarray(
+        Image.fromarray(rgb).convert("L").filter(ImageFilter.GaussianBlur(1.2)), float
+    )
+    gy, gx = np.gradient(gray)
+    rows = sorted(axis)
+    low, high = int(foot_y - 0.12 * height), trace[-1][0]
+    edges = np.linspace(low, high, bands + 1).astype(int)
+    out = []
+    for a, b in zip(edges[:-1], edges[1:]):
+        band = inner.copy()
+        band[:b] = False
+        band[a:] = False
+        if band.sum() < 50:
+            continue
+        jxx, jyy, jxy = (gx * gx)[band].sum(), (gy * gy)[band].sum(), (gx * gy)[band].sum()
+        tilt = 0.5 * np.degrees(np.arctan2(2 * jxy, jxx - jyy))  # = the lines' tilt from vertical
+        below = axis[min(rows, key=lambda v: abs(v - a))]
+        above = axis[min(rows, key=lambda v: abs(v - b))]
+        lean = np.degrees(np.arctan2(above - below, max(a - b, 1)))  # the axis's own tilt
+        coherence = np.sqrt((jxx - jyy) ** 2 + 4 * jxy**2) / max(jxx + jyy, 1e-9)
+        out.append(
+            {
+                "height": round(float(foot_y - (a + b) / 2) / height, 3),
+                "angle": round(float(((tilt - lean + 90) % 180) - 90), 1),
+                "coherence": round(float(coherence), 2),
+            }
+        )
+    return out
+
+
 def _view_reading(rgb, offset):
     np, Image, ImageFilter = _libraries()
     background = _background(rgb)
@@ -313,6 +362,7 @@ def _view_reading(rgb, offset):
         ):
             trace.pop()
     step = max(1, len(trace) // 12)
+    grooves = _grooves(rgb, bark, trace, foot_y, height)
     trunk = [trace[i] for i in range(0, len(trace), step)]
     if trace and trunk[-1] is not trace[-1]:
         trunk.append(trace[-1])
@@ -326,6 +376,7 @@ def _view_reading(rgb, offset):
         "trunk": [
             [round(float(c) + offset[0], 1), int(y) + offset[1], int(w)] for y, c, w in trunk
         ],
+        "trunk_grooves": grooves,
         "trunk_fork_height": round((foot_y - trace[-1][0]) / height, 3) if trace else 0.0,
         "clumps": clumps,
         "colours": _colours(rgb, masks),

@@ -140,7 +140,10 @@ guessed), the light leaf clusters, the colours, and with a front and a side view
 a draft skeleton (origin, scale, trunk paired by height, clusters paired by
 height). Trace the limbs yourself in both views and check the cluster pairing:
 heights alone can pair the wrong clusters. Use the colours for `create_texture`
-`leaf`/`ridges`.
+`leaf`/`ridges`. `trunk_grooves` shows how the trunk twists: match it with the
+trunk's `UV Mapping:U:Twist:Amount` and `Displacement:Shape:Twist`, then compare
+the render's grooves (`compare_to_reference`). Measure, do not assume the
+direction: the reference tree twisted the opposite way to the first guess.
 
 To match a reference drawing, capture the Modeler in the `front` orthographic
 view (and the side, see below), then `compare_to_reference` with one entry per
