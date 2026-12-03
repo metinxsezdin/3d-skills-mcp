@@ -185,3 +185,36 @@ def test_set_view_can_show_an_orthographic_view(tmp_path, shown, index):
     assert result["operations"][0]["projection"] == shown
     root = ET.fromstring(gzip.decompress((tmp_path / "b.spm").read_bytes()))
     assert root.findtext("Window/Extra/Current_Projection") == index
+
+
+def test_capture_projects_turns_a_hand_drawn_trunk_for_the_side(tmp_path):
+    import base64
+    import struct
+
+    from dcc_mcp_speedtree.graph_view import capture_projects
+
+    source = project(tmp_path / "a.spm", nodes=node("limb", "Limb_node_(X:0., Y:0., Z:0.)"))
+    root = ET.fromstring(gzip.decompress(source.read_bytes()))
+    links = ET.SubElement(root, "Links")
+    link = ET.SubElement(links, "Link")
+    for tag, text in (("SourceGUID", "root"), ("TargetGUID", "limb"), ("GUID", "k")):
+        ET.SubElement(link, tag).text = text
+    source.write_bytes(gzip.compress(ET.tostring(root)))
+    drawn = tmp_path / "b.spm"
+    edit_graph(
+        source, drawn, [{"op": "draw_spine", "node_id": "Limb", "points": [[0, 0, 0], [3, 0, 8]]}]
+    )
+
+    (front_label, front, _), (side_label, side, how) = capture_projects(drawn.read_bytes())[0]
+    assert (front_label, side_label) == ("front", "side") and "turned" in how
+
+    def controls(raw):
+        tree = ET.fromstring(gzip.decompress(raw))
+        text = tree.find("Nodes/Node/Extra/HandDrawn/TransformedControlPoints").text
+        data = base64.b64decode(text)
+        values = struct.unpack(f"<{len(data) // 4}f", data)
+        return [values[i : i + 3] for i in range(0, len(values), 3)]
+
+    for (x, y, z), (x2, y2, z2) in zip(controls(front), controls(side)):
+        assert (x2, y2, z2) == pytest.approx((y, -x, z), abs=1e-5)
+    assert ET.fromstring(gzip.decompress(side)).findtext("Window/Extra/Current_Projection") == "1"

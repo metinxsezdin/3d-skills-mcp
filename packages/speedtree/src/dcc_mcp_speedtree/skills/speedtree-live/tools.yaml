@@ -120,3 +120,21 @@ tools:
       settle_seconds: {type: number, minimum: 1, maximum: 120, default: 10}
     additionalProperties: false
   output_schema: {type: object}
+- name: live_capture_views
+  description: Capture the open project from the front and from the side for comparing with a front/side reference drawing (compare_to_reference). Both use the front orthographic view; for the side a hand-drawn trunk is turned -90 degrees (the whole drawn tree turns with it), otherwise the side orthographic view is used. Images are cut to the viewport background. The project file is restored and reloaded afterwards, so unsaved GUI edits are discarded; refuses while the Modeler has undo history unless discard_unsaved is true.
+  source_file: scripts/live_capture_views.py
+  execution: sync
+  affinity: any
+  enforce_thread_affinity: true
+  annotations: {read_only_hint: false, destructive_hint: true, idempotent_hint: true, open_world_hint: false}
+  timeout_hint_secs: 600
+  input_schema:
+    type: object
+    properties:
+      process_id: {type: integer, minimum: 1}
+      path: {type: string, minLength: 1, maxLength: 4096}
+      output_dir: {type: string, minLength: 1, maxLength: 4096}
+      discard_unsaved: {type: boolean, default: false}
+      settle_seconds: {type: number, minimum: 0, maximum: 60, default: 4}
+    additionalProperties: false
+  output_schema: {type: object}

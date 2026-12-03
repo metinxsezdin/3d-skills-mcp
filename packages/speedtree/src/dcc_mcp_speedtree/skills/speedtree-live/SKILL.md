@@ -34,7 +34,11 @@ desktop and may come forward during menu commands.
    on the same project path.
 3. `live_apply` with `edit_graph` operations. **Look at the returned screenshot**
    before deciding the next edit.
-4. `live_undo` steps back one `live_apply`. `live_save` has the Modeler write its
+4. To compare with a front/side reference drawing, `live_capture_views` shoots
+   both views (orthographic; the side by turning a hand-drawn trunk, see the
+   `speedtree-nodes` skill), restores the project, and hands the two images to
+   `compare_to_reference`.
+5. `live_undo` steps back one `live_apply`. `live_save` has the Modeler write its
    own state to disk. Export with `speedtree-export` from the same path.
 
 ## Rules that protect the user's work

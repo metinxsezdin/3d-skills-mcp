@@ -22,7 +22,7 @@ assert package.is_relative_to(root), (package, root)
 skills = package / "skills"
 assert (skills / "speedtree-official/metadata/depends.md").is_file()
 expected = {"speedtree-discovery": 7, "speedtree-export": 4, "speedtree-official": 0,
-            "speedtree-nodes": 11, "speedtree-production": 6, "speedtree-live": 7}
+            "speedtree-nodes": 11, "speedtree-production": 6, "speedtree-live": 8}
 exe = root / "SpeedTree_Modeler.exe"
 exe.write_bytes(b"not executable; metadata-only fixture")
 server = SpeedTreeMcpServer(executable=str(exe), enable_gateway_failover=False,
@@ -48,6 +48,7 @@ try:
                                            "speedtree_nodes__create_project",
                     "speedtree_nodes__create_leaf_mesh",
                     "speedtree_nodes__create_texture",
+                    "speedtree_nodes__compare_to_reference",
                                            "speedtree_production__production_generate",
                                            "speedtree_production__prepare_bare_project"})
         assert action["annotations"]["destructive_hint"] is mutating

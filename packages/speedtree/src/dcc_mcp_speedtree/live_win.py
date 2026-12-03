@@ -551,6 +551,11 @@ class WindowsBackend:
         return {"path": str(path), "width": out_width, "height": out_height}
 
     @_routed(_by_hwnd)
+    def pixels(self, hwnd):
+        """(width, height, BGRA bytes top-down) of a window, even when covered or hidden."""
+        return _pixels(hwnd)
+
+    @_routed(_by_hwnd)
     def dialog_buttons(self, hwnd):
         return button_centers(*_pixels(hwnd))
 

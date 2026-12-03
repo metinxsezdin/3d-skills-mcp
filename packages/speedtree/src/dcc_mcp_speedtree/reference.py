@@ -50,9 +50,14 @@ def _load(path, box=None):
 
 
 def _background(rgb):
+    """The most common colour: a drawing or viewport is mostly background, and its
+    edges can carry frames or borders of another colour."""
     np, _, _ = _libraries()
-    border = np.concatenate([rgb[0], rgb[-1], rgb[:, 0], rgb[:, -1]])
-    return np.median(border, axis=0)
+    sample = rgb[::4, ::4].reshape(-1, 3).astype(np.int32) // 4
+    keys = sample[:, 0] * 4096 + sample[:, 1] * 64 + sample[:, 2]
+    values, counts = np.unique(keys, return_counts=True)
+    key = int(values[np.argmax(counts)])
+    return np.array([key // 4096, key // 64 % 64, key % 64]) * 4 + 2
 
 
 def _masks(rgb, background):

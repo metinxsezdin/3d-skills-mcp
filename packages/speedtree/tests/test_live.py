@@ -70,6 +70,10 @@ class FakeModeler:
     def capture(self, hwnd, path, scale=1.0):
         return {"path": str(path), "width": 10, "height": 10}
 
+    def pixels(self, hwnd):
+        self.calls.append(("pixels", self.document.read_bytes()))
+        return 4, 2, bytes([30, 20, 10, 255]) * 8
+
     def dialog_buttons(self, hwnd):
         return self.buttons
 
@@ -353,3 +357,22 @@ def test_open_declines_the_crash_recovery_question(modeler, tmp_path, monkeypatc
 
     assert clicked == [(DIALOG, 480, 135)]  # the last button: neither load nor delete
     assert opened["declined_recovery_prompts"][0]["answer"] == "No"
+
+
+def test_capture_views_shoots_front_and_side_and_restores_the_project(modeler, tmp_path):
+    from test_view import project as viewport_project
+
+    viewport_project(modeler.document)
+    original = modeler.document.read_bytes()
+    modeler.loaded = original
+    result = live.capture_views(
+        modeler.document, output_dir=tmp_path, settle_seconds=0, backend=modeler
+    )
+
+    assert [v["label"] for v in result["views"]] == ["front", "side"]
+    assert result["views"][1]["how"] == "side orthographic view"  # no hand-drawn trunk
+    assert all(Path(v["path"]).read_bytes()[1:4] == b"PNG" for v in result["views"])
+    shown = [call[1] for call in modeler.calls if call[0] == "pixels"]
+    assert len(shown) == 2 and all(payload != original for payload in shown)
+    assert modeler.document.read_bytes() == original and result["project_restored"]
+    assert modeler.calls.count("File > Revert to saved") == 3

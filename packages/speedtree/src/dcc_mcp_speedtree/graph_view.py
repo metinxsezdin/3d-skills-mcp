@@ -194,3 +194,68 @@ def node_positions(graph):
 
 
 OPERATIONS = {"set_view": (set_view, VIEW_FIELDS)}
+
+
+def capture_projects(raw):
+    """Two copies of a project (gzip bytes) for comparing with a front/side drawing:
+    the front orthographic view, and the side. The side orthographic view frames the
+    tree too low and cuts its foot, so when the trunk is hand-drawn the side copy turns
+    the trunk's control points -90 degrees about its vertical axis instead (every
+    other drawn spine is relative to its parent, so the whole tree turns) and uses
+    the front view again. Returns [(label, bytes, how)], plus the viewport background
+    colour as (r, g, b) when it is a solid colour."""
+    import base64
+    import gzip
+    import struct
+    import xml.etree.ElementTree as ET
+
+    from .graph import SpeedTreeGraph
+
+    def load():
+        return SpeedTreeGraph(ET.fromstring(gzip.decompress(raw)))
+
+    def dump(graph):
+        return gzip.compress(ET.tostring(graph.root))
+
+    front = load()
+    set_view(front, {"op": "set_view", "projection": "front", "azimuth": 270, "elevation": 0})
+    side = load()
+    how = "side orthographic view"
+    tree = next((g.findtext("GUID") for g in side._generators() if g.get("Type") == "Tree"), None)
+    children = [
+        link.findtext("TargetGUID") for link in side._links() if link.findtext("SourceGUID") == tree
+    ]
+    nodes = side.root.find("Nodes")
+    turned = False
+    for child in children:
+        mine = [n for n in ([] if nodes is None else nodes) if n.findtext("GeneratorGUID") == child]
+        block = mine[0].find("Extra/HandDrawn") if len(mine) == 1 else None
+        text = None if block is None else block.findtext("TransformedControlPoints")
+        if not text:
+            continue
+        data = base64.b64decode(text)
+        values = struct.unpack(f"<{len(data) // 4}f", data)
+        turned_values = []
+        for i in range(0, len(values) - 2, 3):
+            x, y, z = values[i : i + 3]
+            turned_values += [y, -x, z]  # -90 degrees about local z
+        block.find("TransformedControlPoints").text = base64.b64encode(
+            struct.pack(f"<{len(turned_values)}f", *turned_values)
+        ).decode()
+        turned = True
+        break
+    if turned:
+        set_view(side, {"op": "set_view", "projection": "front", "azimuth": 270, "elevation": 0})
+        how = "trunk turned -90 degrees, front orthographic view"
+    else:
+        set_view(side, {"op": "set_view", "projection": "side", "azimuth": 0, "elevation": 0})
+    background = None
+    values = {p.findtext("Name"): p.findtext("Value") for p in front.root.iter("Property")}
+    if values.get("Viewport:Background:Style") == _COLOR:
+        argb = values.get("Viewport:Background:Color") or ""
+        if len(argb) == 8:
+            background = tuple(int(argb[i : i + 2], 16) for i in (2, 4, 6))
+    return [
+        ("front", dump(front), "front orthographic view"),
+        ("side", dump(side), how),
+    ], background

@@ -15,9 +15,11 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import struct
 import tempfile
 import time
 import uuid
+import zlib
 from pathlib import Path
 
 from .graph import GraphError, SpeedTreeGraph
@@ -485,3 +487,126 @@ def save(process_id=None, path=None, settle_seconds=10.0, backend=None):
         "sha256": graph.source_hash,
         "modeler_version": graph.inspect()["modeler_version"],
     }
+
+
+def _png(path, width, height, rgb):
+    def chunk(kind, data):
+        return (
+            struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        )
+
+    rows = b"".join(b"\0" + rgb[y * width * 3 : (y + 1) * width * 3] for y in range(height))
+    Path(path).write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(rows, 6))
+        + chunk(b"IEND", b"")
+    )
+
+
+def _viewport_box(width, height, bgra, background, tolerance=6):
+    """The viewport: where rows hold long runs of the background colour.
+
+    Panels elsewhere in the window can share the grey, so the box is not simply where
+    that colour occurs: each sampled row's longest background run counts when it
+    spans 30%+ of the window, and the most common left/right ends of those runs mark
+    the viewport (the tree interrupts some rows, never most)."""
+    from collections import Counter
+
+    b, g, r = background[2], background[1], background[0]
+    step = 2
+    runs = []
+    for y in range(0, height, 4):
+        row = y * width * 4
+        best, start = (0, 0, 0), None
+        for x in range(0, width, step):
+            i = row + x * 4
+            hit = (
+                abs(bgra[i] - b) <= tolerance
+                and abs(bgra[i + 1] - g) <= tolerance
+                and abs(bgra[i + 2] - r) <= tolerance
+            )
+            if hit and start is None:
+                start = x
+            if (not hit or x + step >= width) and start is not None:
+                end = x if not hit else x + step
+                if end - start > best[0]:
+                    best = (end - start, start, end)
+                start = None
+        if best[0] >= 0.3 * width:
+            runs.append((y, best[1], best[2]))
+    if len(runs) < 10:
+        return None
+    left = Counter(s for _, s, _ in runs).most_common(1)[0][0]
+    right = Counter(e for _, _, e in runs).most_common(1)[0][0]
+    rows = [y for y, s, e in runs if abs(s - left) <= 8 or abs(e - right) <= 8]
+    return left, min(rows), right, min(max(rows) + 1, height)
+
+
+def _viewport(width, height, bgra, background, tolerance=6):
+    """The window's pixels cut to the viewport (see _viewport_box), as RGB."""
+    box = _viewport_box(width, height, bgra, background, tolerance) if background else None
+    left, top, right, bottom = box or (0, 0, width, height)
+    out = bytearray()
+    for y in range(top, bottom):
+        line = bgra[(y * width + left) * 4 : (y * width + right) * 4]
+        rgb = bytearray((right - left) * 3)
+        rgb[0::3], rgb[1::3], rgb[2::3] = line[2::4], line[1::4], line[0::4]
+        out += rgb
+    return right - left, bottom - top, bytes(out)
+
+
+def _wait_until_idle(backend, instance, timeout=120.0):
+    """The File menu stays empty while the Modeler computes."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            items = backend.menu_items(instance["process_id"], instance["window_handle"], "File")
+            if any(i["name"] == "Save" for i in items):
+                return True
+        except Exception:  # a busy Modeler can fail an accessibility call
+            pass
+        time.sleep(1.0)
+    return False
+
+
+def capture_views(
+    path=None,
+    process_id=None,
+    output_dir=None,
+    discard_unsaved=False,
+    settle_seconds=4.0,
+    backend=None,
+):
+    """Capture the open project from the front and the side, for comparing with a
+    front/side reference drawing; the project file is restored and reloaded after."""
+    from .graph_view import capture_projects
+
+    backend = backend or default_backend()
+    instance, info, project = _bound(backend, process_id, path)
+    _guard_unsaved(info, discard_unsaved)
+    folder = Path(output_dir).expanduser().resolve() if output_dir else _state_dir()
+    if not folder.is_dir():
+        raise LiveError("invalid_output", f"The output directory does not exist: {folder}")
+    original = project.read_bytes()
+    try:
+        copies, background = capture_projects(original)
+    except Exception as exc:
+        raise LiveError("invalid_project", f"Cannot prepare the views: {exc}") from exc
+    views = []
+    try:
+        for label, payload, how in copies:
+            _replace_project(project, payload)
+            _reload(backend, instance, settle_seconds)
+            _wait_until_idle(backend, instance)
+            width, height, bgra = backend.pixels(instance["window_handle"])
+            width, height, rgb = _viewport(width, height, bgra, background)
+            target = folder / f"{project.stem}-{label}-{uuid.uuid4().hex[:8]}.png"
+            _png(target, width, height, rgb)
+            views.append(
+                {"label": label, "path": str(target), "width": width, "height": height, "how": how}
+            )
+    finally:
+        _replace_project(project, original)
+        _reload(backend, instance, settle_seconds)
+    return {**instance, "path": str(project), "views": views, "project_restored": True}
