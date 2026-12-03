@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import graph_assets, graph_view
+from . import graph_assets, graph_view, spines
 from .graph import GraphError, SpeedTreeGraph
 
 
@@ -21,6 +21,20 @@ def inspect_nodes(source_path):
         "source_sha256": graph.source_hash,
         "generators": generators,
         "generated": bool(generators),
+        "live_probe_performed": False,
+    }
+
+
+def measure_spine_frames(source_path, node_ids):
+    """Fit each listed generator's hand-drawn start frame from its probe leaves."""
+    if not isinstance(node_ids, list) or not 1 <= len(node_ids) <= 64:
+        raise GraphError("node_ids must list 1..64 generators")
+    graph = SpeedTreeGraph.load(source_path)
+    frames = spines.measure_frames(graph, [graph.resolve(n) for n in node_ids])
+    return {
+        "source_sha256": graph.source_hash,
+        "frames": frames,
+        "worst_error": max(f["error"] for f in frames),
         "live_probe_performed": False,
     }
 

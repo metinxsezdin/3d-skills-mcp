@@ -11,6 +11,7 @@ from dcc_mcp_speedtree.graph import GraphError
 from dcc_mcp_speedtree.graph_assets import OPERATIONS as MATERIAL_OPERATIONS
 from dcc_mcp_speedtree.graph_view import OPERATIONS as VIEW_OPERATIONS
 from dcc_mcp_speedtree.node_tools import edit_graph, inspect_nodes
+from dcc_mcp_speedtree.spines import OPERATIONS as SPINE_OPERATIONS
 
 CAMERA_KEYS = [f"m_vecPivot_{i}" for i in range(3)] + [f"m_vecCameraToPivot_{i}" for i in range(3)]
 TRANSFORM = "".join(f"<transform_{r}_{c}>0</transform_{r}_{c}>" for r in range(4) for c in range(4))
@@ -170,7 +171,7 @@ def test_edit_graph_schema_accepts_every_supported_operation_and_field():
         if t["name"] == "edit_graph"
     )
     item = tool["input_schema"]["properties"]["operations"]["items"]
-    operations = {**MATERIAL_OPERATIONS, **VIEW_OPERATIONS}
+    operations = {**MATERIAL_OPERATIONS, **VIEW_OPERATIONS, **SPINE_OPERATIONS}
     assert set(operations) <= set(item["properties"]["op"]["enum"])
     fields = set().union(*(f for _, f in operations.values()))
     assert fields <= set(item["properties"])

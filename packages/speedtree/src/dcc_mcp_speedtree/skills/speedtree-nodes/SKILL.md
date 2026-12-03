@@ -81,6 +81,8 @@ Do not invent IDs: the Modeler collapses every non-GUID ID into one on save.
 | `set_mesh` | `node_id` of a leaf or frond generator, `mesh` (name or ID; `-10` restores the material's own mesh), optional `slot` |
 | `set_view` | the camera the project opens with: `azimuth` (compass degrees, 0 = +X, 90 = +Y), `elevation` degrees, `distance`, `target [x, y, z]`; optional `background` (`"sky"` or `[r, g, b]`), `overlays` (false hides grid, ground, the ground-shadow disc, the wind fan icon, labels and the stats overlay), `ambient` and `sun` light intensity, `projection` (`perspective`, or the orthographic `front` (screen right = +X), `side` (screen right = +Y) and `top` views, which frame the tree themselves). Needs a project the Modeler has saved or the Blank template |
 
+| `draw_spine` | an exact branch shape: `points` (world `[x, y, z]`, base to tip) drawn into the single node of `node_id` with its measured `frame` and `start` (from `measure_spine_frames`), or `probe: true` to draw the measuring curve. Needs a Modeler-saved project with exactly one node for the generator |
+
 A whole call is applied or nothing is. `edit_graph` writes a new file and
 never touches its source; `live_apply` takes the same operations and edits the
 open project in place.
@@ -131,6 +133,35 @@ at that side of the crown; one built around +Y is seen edge-on from the side.
 `azimuth + 90`). Write one copy per view to compare front and side. After
 `live_save`, `inspect_nodes` reports where every generated branch and leaf
 starts, which tells you where a limb really went and where to aim the camera.
+
+## Exact branch shapes (hand-drawn spines)
+
+To make a branch follow a given curve (for example one traced from a front and
+a side drawing), draw its spine instead of tuning gravity and angles. The
+Modeler draws a spine in the node's start frame, which comes from the parent
+and is not stored reliably, so measure it first:
+
+1. Give each branch its own generator with `Generation:Mode` 3,
+   `Generation:Absolute:Number` 1 and `Generation:First`/`Last` = where it
+   starts on the parent (0..1). Turn off what bends a drawn spine:
+   `Forces:Allow forces` false, `Spine:Noise:*:Amount` 0, `Spine:Shape:Gravity` 0
+   (and `Spine:Droop:Enabled` false where present).
+2. Under each branch to measure, add a leaf generator named
+   `Probe <branch name>` (Mode 3, Number 40, First 0, Last 1, small `Leaves:Size`).
+3. Save from the Modeler so the nodes exist (`live_save`), then
+   `draw_spine` with `probe: true` on each branch, reload and save again.
+4. `measure_spine_frames` with the branch names returns each `start` and `frame`
+   (fit error below ~0.1 is good). Remove the probe generators.
+5. `draw_spine` with the real `points`, `start` and `frame`, then reload.
+
+Measure parents before children: a child's frame depends on its parent's final
+spine, so draw the trunk, then measure and draw the limbs, then their twigs.
+Changing only skin, leaves or materials keeps the frames valid. Keep curve ends
+above the ground (z > 0), because a spine that ends below it breaks. Roots work as
+separate drawn branches that start inside the trunk. Rotating only the trunk's
+drawn control points about its vertical axis turns the whole tree, which is a
+way to show the side in the `front` orthographic view (the `side` view frames
+the tree too low).
 
 ## Limits
 
