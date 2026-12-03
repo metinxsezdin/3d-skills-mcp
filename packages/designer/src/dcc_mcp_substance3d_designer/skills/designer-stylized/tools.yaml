@@ -100,3 +100,68 @@ tools:
       read_only_hint: false
       destructive_hint: false
       idempotent_hint: false
+  - name: create_stylized_leaves
+    description: Build an editable painted-leaf Designer graph and render one BaseColor per colour variant (graded to the tip, thin dark rim, faint midrib) plus one shared OpenGL normal map. Row 0 is the leaf tip.
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [package_path, output_dir, colors]
+      properties:
+        package_path:
+          type: string
+          description: Absolute .sbs path to save the graph package to.
+        output_dir:
+          type: string
+          description: Directory for the rendered PNG maps.
+        colors:
+          type: object
+          description: Variant name -> RGB in 0..1; one BaseColor map per variant, written as <file_prefix><name>.png.
+          additionalProperties:
+            type: array
+            minItems: 3
+            maxItems: 3
+            items: {type: number, minimum: 0, maximum: 1}
+        width:
+          type: integer
+          enum: [128, 256, 512, 1024]
+          default: 256
+        height:
+          type: integer
+          enum: [128, 256, 512, 1024, 2048]
+          default: 512
+        profile:
+          type: array
+          minItems: 3
+          maxItems: 129
+          items: {type: number, minimum: 0, maximum: 1}
+          description: Blade half widths from stem to tip (max 1 = half of 0.96 in u). Defaults to dcc_mcp_speedtree.textures.LEAF_PROFILE; give the leaf mesh the same outline.
+        rim_color:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items: {type: number, minimum: 0, maximum: 1}
+          default: [0.243, 0.259, 0.094]
+        normal_intensity:
+          type: number
+          minimum: 0
+          maximum: 50
+          default: 4
+        file_prefix:
+          type: string
+          default: ""
+          description: Prefix for the written files; the normal map is <file_prefix>n.png.
+        debug:
+          type: boolean
+          default: false
+          description: Also write the intermediate v, |2u-1|, across and height maps.
+    read_only: false
+    destructive: false
+    idempotent: false
+    execution: async
+    affinity: main
+    timeout_hint_secs: 300
+    source_file: scripts/create_stylized_leaves.py
+    annotations:
+      read_only_hint: false
+      destructive_hint: false
+      idempotent_hint: false

@@ -52,6 +52,12 @@ driving the embedded MCP server from outside. Read this before automating Design
   is about 0.5. A gradient map that sends 0.5 to a bright value leaves a one-pixel bright
   line at every wrap. Use the triangle wave `gradient_linear_2` (0 → 1 → 0) for shapes
   that must be continuous.
+- **`gradient_linear_2` is not a triangle wave** but the parabola 1 − (2u − 1)², measured
+  exactly (exponent 2.0 at every sample). For a linear |2u − 1| map the sawtooth
+  `gradient_linear_1` through keys (0 → 1, 0.5 → 0, 1 → 1); with Tiling 1 its wrap sits on
+  the image edge, where both ends map to the same value.
+- `gradient_linear_1` unrotated runs 1 at row 0 to 0 at the bottom row (v up).
+- `blend` mode 8 (Divide) gives destination / source, clamped to 1.
 - `emboss` saturates fast (shadow to black at intensity 2+) and is hard to calibrate;
   a gradient map over `height` mixed with the normal's x component gives measurable,
   painted light and shadow on ridge flanks.
@@ -68,3 +74,12 @@ driving the embedded MCP server from outside. Read this before automating Design
 - Do not chase the groove class: much of its darkness is geometry shadow the texture
   cannot remove. Correcting it made the groove colour brighter than the dark class and
   pushed the mid tones 10 % too bright.
+
+## Leaves
+
+- `create_stylized_leaves` reproduces `dcc_mcp_speedtree.textures._leaf` in a node graph
+  (mean colour difference 0.86/255 at the same base colour), so leaf meshes and textures
+  share one outline (`LEAF_PROFILE`). Its normal omits the faint chevron veins.
+- Palette work on bark: the render's shading pulls the dark class down and the mid class
+  up, so per-class gains drive them apart. Keep the palette monotonic in luminance and put
+  dark and mid close together (round sd4: mid 3 %, ridge and highlight within 2 %).
