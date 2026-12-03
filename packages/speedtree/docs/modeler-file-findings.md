@@ -121,6 +121,10 @@ Implementation of the above (outside the package): `.dream-loop/product/skel.py`
 - `DrawFlags8/DrawFlags` **bit 9 draws the grey ground-shadow disc**. Bits 0–4 control
   whether the tree itself is drawn, and clearing them leaves an empty view.
   `Fan/Hidden` hides the wind-fan icon.
+- **Tools > Render ambient occlusion** is not saved in the project and has to be run
+  again after every load. On this tree in 10.2 it made no visible difference to the
+  viewport, so front/side captures with and without it were the same.
+  `live_capture_views` can still run it per view (`ambient_occlusion`).
 - `set_view` in `edit_graph` covers all of these: `azimuth`, `elevation`, `distance`,
   `target`, `background`, `overlays`, `ambient`, `sun` and `projection`.
 

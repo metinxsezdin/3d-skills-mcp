@@ -64,6 +64,8 @@ class FakeModeler:
             if self.on_save:
                 self.on_save(self)
             return {"invoked": True, "dialog": None}
+        if item == "Render ambient occlusion":
+            return {"invoked": True, "dialog": None}
         self.open_dialog = {"window_handle": DIALOG, "title": self.dialog_title}
         return {"invoked": True, "dialog": self.open_dialog}
 
@@ -376,3 +378,18 @@ def test_capture_views_shoots_front_and_side_and_restores_the_project(modeler, t
     assert len(shown) == 2 and all(payload != original for payload in shown)
     assert modeler.document.read_bytes() == original and result["project_restored"]
     assert modeler.calls.count("File > Revert to saved") == 3
+
+
+def test_capture_views_can_render_ambient_occlusion_for_each_view(modeler, tmp_path):
+    from test_view import project as viewport_project
+
+    viewport_project(modeler.document)
+    modeler.loaded = modeler.document.read_bytes()
+    live.capture_views(
+        modeler.document,
+        output_dir=tmp_path,
+        settle_seconds=0,
+        backend=modeler,
+        ambient_occlusion=True,
+    )
+    assert modeler.calls.count("Tools > Render ambient occlusion") == 2

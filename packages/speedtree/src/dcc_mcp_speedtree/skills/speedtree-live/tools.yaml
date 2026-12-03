@@ -136,5 +136,6 @@ tools:
       output_dir: {type: string, minLength: 1, maxLength: 4096}
       discard_unsaved: {type: boolean, default: false}
       settle_seconds: {type: number, minimum: 0, maximum: 60, default: 4}
+      ambient_occlusion: {type: boolean, default: false, description: "Run Tools > Render ambient occlusion before each capture. AO is not saved in the project; in Modeler 10.2 it made no visible difference to the viewport."}
     additionalProperties: false
   output_schema: {type: object}

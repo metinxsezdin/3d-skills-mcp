@@ -10,10 +10,18 @@ def main(
     output_dir=None,
     discard_unsaved=False,
     settle_seconds=4.0,
+    ambient_occlusion=False,
     **_kwargs,
 ):
     try:
-        result = live.capture_views(path, process_id, output_dir, discard_unsaved, settle_seconds)
+        result = live.capture_views(
+            path,
+            process_id,
+            output_dir,
+            discard_unsaved,
+            settle_seconds,
+            ambient_occlusion=ambient_occlusion,
+        )
     except live.LiveError as exc:
         payload = dict(exc.payload)
         error = payload.pop("error")

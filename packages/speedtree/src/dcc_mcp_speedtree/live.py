@@ -577,9 +577,13 @@ def capture_views(
     discard_unsaved=False,
     settle_seconds=4.0,
     backend=None,
+    ambient_occlusion=False,
 ):
     """Capture the open project from the front and the side, for comparing with a
-    front/side reference drawing; the project file is restored and reloaded after."""
+    front/side reference drawing; the project file is restored and reloaded after.
+    ambient_occlusion runs Tools > Render ambient occlusion before each capture. It is
+    not saved in the project, so it is redone per load; in Modeler 10.2 it made no
+    visible difference to the viewport (see docs/modeler-file-findings.md)."""
     from .graph_view import capture_projects
 
     backend = backend or default_backend()
@@ -599,6 +603,15 @@ def capture_views(
             _replace_project(project, payload)
             _reload(backend, instance, settle_seconds)
             _wait_until_idle(backend, instance)
+            if ambient_occlusion:  # computed per load, not saved: render it for each view
+                backend.invoke_menu(
+                    instance["process_id"],
+                    instance["window_handle"],
+                    "Tools",
+                    "Render ambient occlusion",
+                    wait_seconds=10,
+                )
+                _wait_until_idle(backend, instance, timeout=300)
             width, height, bgra = backend.pixels(instance["window_handle"])
             width, height, rgb = _viewport(width, height, bgra, background)
             target = folder / f"{project.stem}-{label}-{uuid.uuid4().hex[:8]}.png"
