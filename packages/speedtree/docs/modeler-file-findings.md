@@ -69,6 +69,17 @@ Behaviour:
 - The spine's length comes from the curve. `Spine:Length:Absolute` set to the curve's
   arc length is harmless.
 - Children such as twigs and leaves of a hand-drawn branch follow its drawn spine.
+- **Turning the whole tree:** a hand-drawn trunk ignores `Generation:Shared:Rotation`.
+  Rotating only the trunk's `TransformedControlPoints` about its local z (vertical at
+  the foot) turns the entire tree rigidly, because every child spine is stored
+  relative to its parent. This is how to show the side in the front orthographic view.
+- **Ends below the ground break a branch.** A hand-drawn root whose curve ended at
+  z = −0.05 rendered as a stub, and the frame measurement for it was 5× worse. Ending
+  the curve just above the ground (z ≈ 0.1) works.
+- **The thick part of a child can end up inside the parent.** Roots started at the
+  trunk's spine, so most of their length was buried in the trunk's skin. Use a radius
+  curve that stays thick for most of the length, and keep the parent's displacement
+  (`Displacement:Shape`) modest, because it inflates the radius.
 
 Implementation of the above (outside the package): `.dream-loop/product/skel.py`
 (two-view reconstruction, Bezier, HandDrawn block, frame fitting) and
@@ -85,6 +96,10 @@ Implementation of the above (outside the package): `.dream-loop/product/skel.py`
   right = +Y). The orthographic views fit the tree themselves. Writing
   `m_boxExtents_*` had no visible effect. No field of view was found for the
   perspective camera, so use the orthographic views when comparing with 2D art.
+- **The side orthographic view frames the tree too low and cuts off its foot.** Its
+  pan and zoom ignore `Statistics/Bounds`, `m_boxExtents_*`, `m_uiWidth`/`m_uiHeight`
+  and the visible geometry, and no menu command refits it. Turn the tree instead (see
+  §2) and use the front view.
 - Window properties: `Viewport:Show *` (overlay, labels, light, height, axis, ground,
   grid), `Viewport:Background:Style` (0 = sky, 1 = solid colour) and
   `Viewport:Background:Color` (ARGB hex). `Viewport:Background:Image` exists. The
@@ -115,6 +130,19 @@ Implementation of the above (outside the package): `.dream-loop/product/skel.py`
   mesh must be listed by its material.
 - **Trunk foot:** `Displacement:Flares:Radius`/`Height` make the root flare. It needs
   enough radial segments (`Segments:Radial:*`) for round lobes.
+
+- **Automating menus steals focus.** UI Automation `Expand`/`Invoke` on the menu bar
+  (File > Save, Revert to saved) activates the Modeler window. Starting it with
+  `SW_SHOWNOACTIVATE` and sending it to `HWND_BOTTOM` only covers the launch. To keep
+  the user's desktop untouched, run the whole automation (the driving script and the
+  Modeler it starts) on a separate desktop: `CreateDesktopW` plus `CreateProcessW` with
+  `STARTUPINFO.lpDesktop`. UI Automation and `PrintWindow` screenshots both work there
+  (`.dream-loop/hidden.py`).
+- **The File menu is empty while the Modeler computes.** After a reload, wait until Save
+  appears before invoking it. That took 3–10 s on this tree, sometimes longer.
+- **Displacement shapes:** `Displacement:Shape:Amount` 2.0 ballooned the trunk foot,
+  while 0.4 with `Twist` 0.6 gave moderate spiral creases. `Displacement:Flares` reads
+  as a skirt; separate hand-drawn roots give pointed root lobes.
 
 ## 5. Features from the manual worth using (from research)
 
