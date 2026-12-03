@@ -18,9 +18,13 @@ truth**. `live_apply` writes graph operations into the open `.spm` and tells the
 Modeler to `File > Revert to saved`; the user sees the tree change in their own
 window a few seconds later.
 
-Menus are invoked through the accessibility tree the Modeler publishes. The
-window is never brought to the foreground and the pointer and keyboard are not
-used, so the user can keep working in other applications.
+Menus are invoked through the accessibility tree the Modeler publishes; the
+pointer and keyboard are not used. Invoking a menu does activate the Modeler's
+window, so `live_open` starts the Modeler on a **hidden desktop** by default:
+its windows never appear on the user's screen and never take focus, while every
+live tool and screenshot keeps working. Pass `visible: true` only when the user
+wants to watch the Modeler; a Modeler the user started themselves stays on their
+desktop and may come forward during menu commands.
 
 ## Loop
 

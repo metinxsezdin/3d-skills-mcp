@@ -1,6 +1,10 @@
 """Windows backend for the live Modeler session: UI Automation, posted clicks, PrintWindow.
 
 Nothing here takes the foreground, moves the pointer or types on the keyboard.
+A Modeler started with hidden=True runs on a separate desktop that is never shown:
+its windows cannot appear on the user's screen or take focus, even when a menu
+command activates them. Calls about such a Modeler run on a thread bound to that
+desktop, where UI Automation, window messages and PrintWindow all work.
 Menus and buttons are invoked through the accessibility tree the Modeler (Qt)
 publishes; its confirmation boxes publish no children, so their buttons are
 located in a capture of the box and clicked with posted window messages.
@@ -9,6 +13,7 @@ located in a capture of the box and clicked with posted window messages.
 from __future__ import annotations
 
 import ctypes
+import functools
 import struct
 import subprocess
 import threading
@@ -71,6 +76,139 @@ _kernel.QueryFullProcessImageNameW.argtypes = [
     ctypes.POINTER(wintypes.DWORD),
 ]
 _kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+
+
+HIDDEN_DESKTOP = "DccMcpSpeedTree"
+_GENERIC_ALL = 0x10000000
+_user.CreateDesktopW.restype = wintypes.HANDLE
+_user.CreateDesktopW.argtypes = [
+    wintypes.LPCWSTR,
+    wintypes.LPCWSTR,
+    ctypes.c_void_p,
+    wintypes.DWORD,
+    wintypes.DWORD,
+    ctypes.c_void_p,
+]
+_user.OpenDesktopW.restype = wintypes.HANDLE
+_user.OpenDesktopW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+_user.SetThreadDesktop.argtypes = [wintypes.HANDLE]
+_desktops = {}  # name -> handle, kept open while this process lives
+_local = threading.local()
+
+
+class _StartupInfo(ctypes.Structure):
+    _fields_ = [
+        ("cb", wintypes.DWORD),
+        ("lpReserved", wintypes.LPWSTR),
+        ("lpDesktop", wintypes.LPWSTR),
+        ("lpTitle", wintypes.LPWSTR),
+        ("dwX", wintypes.DWORD),
+        ("dwY", wintypes.DWORD),
+        ("dwXSize", wintypes.DWORD),
+        ("dwYSize", wintypes.DWORD),
+        ("dwXCountChars", wintypes.DWORD),
+        ("dwYCountChars", wintypes.DWORD),
+        ("dwFillAttribute", wintypes.DWORD),
+        ("dwFlags", wintypes.DWORD),
+        ("wShowWindow", wintypes.WORD),
+        ("cbReserved2", wintypes.WORD),
+        ("lpReserved2", ctypes.c_void_p),
+        ("hStdInput", wintypes.HANDLE),
+        ("hStdOutput", wintypes.HANDLE),
+        ("hStdError", wintypes.HANDLE),
+    ]
+
+
+class _ProcessInformation(ctypes.Structure):
+    _fields_ = [
+        ("hProcess", wintypes.HANDLE),
+        ("hThread", wintypes.HANDLE),
+        ("dwProcessId", wintypes.DWORD),
+        ("dwThreadId", wintypes.DWORD),
+    ]
+
+
+_kernel.CreateProcessW.argtypes = [
+    wintypes.LPCWSTR,
+    wintypes.LPWSTR,
+    ctypes.c_void_p,
+    ctypes.c_void_p,
+    wintypes.BOOL,
+    wintypes.DWORD,
+    ctypes.c_void_p,
+    wintypes.LPCWSTR,
+    ctypes.POINTER(_StartupInfo),
+    ctypes.POINTER(_ProcessInformation),
+]
+
+
+def _desktop(name, create=True):
+    """A handle to the named desktop (created on first use); None if absent and not created."""
+    handle = _desktops.get(name)
+    if handle is None:
+        handle = (
+            _user.CreateDesktopW(name, None, None, 0, _GENERIC_ALL, None)
+            if create
+            else _user.OpenDesktopW(name, 0, False, _GENERIC_ALL)
+        )
+        if not handle:
+            if not create:
+                return None
+            raise OSError(ctypes.get_last_error(), f"Cannot create desktop {name}")
+        _desktops[name] = handle
+    return handle
+
+
+def _bind_thread(name):
+    """Attach the calling (fresh, windowless) thread to a desktop."""
+    if not _user.SetThreadDesktop(_desktop(name)):
+        raise OSError(ctypes.get_last_error(), f"Cannot attach to desktop {name}")
+    _local.desktop = name
+
+
+def _on_desktop(name, function, *args, **kwargs):
+    """Run function on a new thread bound to the named desktop and return its result."""
+    outcome = {}
+
+    def run():
+        try:
+            _bind_thread(name)
+            outcome["value"] = function(*args, **kwargs)
+        except BaseException as exc:  # handed back to the caller below
+            outcome["error"] = exc
+
+    worker = threading.Thread(target=run, daemon=True, name="speedtree-hidden-desktop")
+    worker.start()
+    worker.join()
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome.get("value")
+
+
+def _routed(locate):
+    """Run a backend method on the desktop of the Modeler it is about."""
+
+    def decorate(method):
+        @functools.wraps(method)
+        def wrapper(self, *args, **kwargs):
+            desktop = locate(self, *args)
+            if desktop and getattr(_local, "desktop", None) != desktop:
+                return _on_desktop(desktop, method, self, *args, **kwargs)
+            return method(self, *args, **kwargs)
+
+        return wrapper
+
+    return decorate
+
+
+def _by_pid(self, pid, *_):
+    return self._desktop_of(pid)
+
+
+def _by_hwnd(self, hwnd, *_):
+    owner = wintypes.DWORD()
+    _user.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+    return self._desktop_of(owner.value)
 
 
 def _uia():
@@ -223,7 +361,22 @@ def button_centers(width, height, bgra):
 class WindowsBackend:
     """Everything the live session needs from the operating system."""
 
+    def __init__(self):
+        self._hidden = set()  # process ids of Modelers on the hidden desktop
+
+    def _desktop_of(self, pid):
+        return HIDDEN_DESKTOP if pid in self._hidden else None
+
     def instances(self):
+        """Modelers on the user's desktop and on the hidden one."""
+        found = self._instances("user")
+        if _desktop(HIDDEN_DESKTOP, create=False):
+            hidden = _on_desktop(HIDDEN_DESKTOP, self._instances, "hidden")
+            self._hidden.update(i["process_id"] for i in hidden)
+            found += hidden
+        return found
+
+    def _instances(self, desktop):
         result = []
         for hwnd, pid, title in _top_windows():
             path = _process_path(pid)
@@ -233,10 +386,14 @@ class WindowsBackend:
                 and title.startswith("SpeedTree")
                 and "Modeler" in title
             ):
-                result.append({"process_id": pid, "window_handle": hwnd, "title": title})
+                result.append(
+                    {"process_id": pid, "window_handle": hwnd, "title": title, "desktop": desktop}
+                )
         return result
 
-    def launch(self, executable, path, background=False):
+    def launch(self, executable, path, background=False, hidden=False):
+        if hidden:
+            return self._launch_hidden(executable, path)
         startup = None
         if background:  # show the window without taking focus from the user
             startup = subprocess.STARTUPINFO()
@@ -246,12 +403,39 @@ class WindowsBackend:
             [str(executable), str(path)], cwd=str(Path(executable).parent), startupinfo=startup
         ).pid
 
+    def _launch_hidden(self, executable, path):
+        _desktop(HIDDEN_DESKTOP)
+        startup = _StartupInfo()
+        startup.cb = ctypes.sizeof(startup)
+        startup.lpDesktop = f"WinSta0\\{HIDDEN_DESKTOP}"
+        info = _ProcessInformation()
+        command = ctypes.create_unicode_buffer(f'"{executable}" "{path}"')
+        if not _kernel.CreateProcessW(
+            None,
+            command,
+            None,
+            None,
+            False,
+            0,
+            None,
+            str(Path(executable).parent),
+            ctypes.byref(startup),
+            ctypes.byref(info),
+        ):
+            raise OSError(ctypes.get_last_error(), "Cannot start the Modeler on the hidden desktop")
+        _kernel.CloseHandle(info.hThread)
+        _kernel.CloseHandle(info.hProcess)
+        self._hidden.add(info.dwProcessId)
+        return info.dwProcessId
+
+    @_routed(_by_hwnd)
     def send_to_back(self, hwnd):
         """Put the window under every other window without activating it. PrintWindow
         still captures it there."""
         # HWND_BOTTOM; SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
         _user.SetWindowPos(hwnd, 1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
 
+    @_routed(_by_hwnd)
     def documents(self, hwnd):
         api, uia = _uia()
         root = uia.ElementFromHandle(hwnd)
@@ -261,6 +445,7 @@ class WindowsBackend:
             if e.CurrentName.casefold().endswith((".spm", ".stt"))
         ]
 
+    @_routed(_by_pid)
     def dialogs(self, pid, hwnd):
         """Other titled top-level windows of the process: message boxes and file dialogs."""
         return [
@@ -292,6 +477,7 @@ class WindowsBackend:
             if items or time.monotonic() > deadline:
                 return pattern, items
 
+    @_routed(_by_pid)
     def menu_items(self, pid, hwnd, menu):
         api, uia = _uia()
         pattern, items = self._expand(api, uia, pid, hwnd, menu)
@@ -301,6 +487,7 @@ class WindowsBackend:
             pattern.Collapse()
             time.sleep(0.2)
 
+    @_routed(_by_pid)
     def invoke_menu(self, pid, hwnd, menu, item, wait_seconds=4.0):
         """Invoke a menu command; return a dialog it opened, if any.
 
@@ -310,8 +497,12 @@ class WindowsBackend:
         before = {d["window_handle"] for d in self.dialogs(pid, hwnd)}
         outcome = {}
 
+        desktop = getattr(_local, "desktop", None)
+
         def work():
             try:
+                if desktop:
+                    _bind_thread(desktop)
                 api, uia = _uia()
                 pattern, items = self._expand(api, uia, pid, hwnd, menu)
                 target = next((e for e in items if e.CurrentName == item), None)
@@ -349,17 +540,21 @@ class WindowsBackend:
             time.sleep(0.15)
         raise TimeoutError(f"Modeler did not respond to {menu} > {item}")
 
+    @_routed(_by_hwnd)
     def window_alive(self, hwnd):
         return bool(_user.IsWindow(hwnd) and _user.IsWindowVisible(hwnd))
 
+    @_routed(_by_hwnd)
     def capture(self, hwnd, path, scale=1.0):
         width, height, bgra = _pixels(hwnd)
         out_width, out_height = _write_png(path, width, height, bgra, scale)
         return {"path": str(path), "width": out_width, "height": out_height}
 
+    @_routed(_by_hwnd)
     def dialog_buttons(self, hwnd):
         return button_centers(*_pixels(hwnd))
 
+    @_routed(_by_hwnd)
     def click(self, hwnd, x, y):
         position = (y << 16) | (x & 0xFFFF)
         _user.PostMessageW(hwnd, 0x0200, 0, position)  # WM_MOUSEMOVE

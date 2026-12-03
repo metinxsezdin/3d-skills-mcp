@@ -30,7 +30,7 @@ tools:
     additionalProperties: false
   output_schema: {type: object}
 - name: live_open
-  description: Start a new Modeler on an SPM project and wait until it shows it (background=true keeps it behind the user's windows). Later live calls on that instance know the full document path.
+  description: Start a new Modeler on an SPM project and wait until it shows it. It runs on a hidden desktop by default (never shown, never takes focus); visible=true opens it on the user's desktop. Later live calls on that instance know the full document path.
   source_file: scripts/live_open.py
   execution: sync
   affinity: any
@@ -43,7 +43,8 @@ tools:
     properties:
       path: {type: string, minLength: 1, maxLength: 4096}
       timeout_seconds: {type: integer, minimum: 10, maximum: 600, default: 180}
-      background: {type: boolean, default: false, description: "Start without taking focus and keep the Modeler under the user's windows; screenshots still work."}
+      visible: {type: boolean, default: false, description: "Open the Modeler on the user's desktop. By default it runs on a hidden desktop, so it never appears or takes focus; every live tool and screenshot still works."}
+      background: {type: boolean, default: false, description: "With visible: start without taking focus and keep it under the user's windows (menu commands can still raise it)."}
     additionalProperties: false
   output_schema: {type: object}
 - name: live_apply

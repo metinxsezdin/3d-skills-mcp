@@ -227,11 +227,16 @@ def screenshot(process_id=None, output_path=None, scale=0.6, backend=None):
     return {**instance, "screenshot": image}
 
 
-def open_document(path, timeout_seconds=OPEN_TIMEOUT_SECONDS, backend=None, background=False):
+def open_document(
+    path, timeout_seconds=OPEN_TIMEOUT_SECONDS, backend=None, background=False, hidden=False
+):
     """Start a new Modeler on a project and wait until it shows that document.
 
-    With background, the Modeler starts without taking focus and is kept under the
-    user's windows (screenshots still work); menu commands may still flash briefly."""
+    hidden: run it on a separate desktop that is never shown, so it can never appear
+    on the user's screen or take focus (all live calls and screenshots still work).
+    background (visible Modelers only): start without focus and keep it under the
+    user's windows; menu commands can still bring it forward.
+    """
     from .export import modeler_executable
 
     backend = backend or default_backend()
@@ -240,11 +245,12 @@ def open_document(path, timeout_seconds=OPEN_TIMEOUT_SECONDS, backend=None, back
         executable = modeler_executable()
     except (OSError, ValueError) as exc:
         raise LiveError("modeler_not_configured", str(exc)) from exc
-    pid = (
-        backend.launch(executable, project, background=True)
-        if background
-        else backend.launch(executable, project)
-    )
+    if hidden:
+        pid = backend.launch(executable, project, hidden=True)
+    elif background:
+        pid = backend.launch(executable, project, background=True)
+    else:
+        pid = backend.launch(executable, project)
     deadline = time.monotonic() + timeout_seconds
     while time.monotonic() < deadline:
         match = [i for i in backend.instances() if i["process_id"] == pid]
@@ -254,7 +260,7 @@ def open_document(path, timeout_seconds=OPEN_TIMEOUT_SECONDS, backend=None, back
             and project.name in backend.documents(match[0]["window_handle"])
             and backend.menu_items(pid, match[0]["window_handle"], "File")
         ):
-            if background and hasattr(backend, "send_to_back"):
+            if background and not hidden and hasattr(backend, "send_to_back"):
                 backend.send_to_back(match[0]["window_handle"])
             _write_state(pid, path=str(project))
             return {**match[0], "document_path": str(project), "documents": [project.name]}

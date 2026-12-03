@@ -50,8 +50,9 @@ class FakeModeler:
             return [{"name": "Save", "enabled": True}] if self.file_menu_reads > 2 else []
         return [{"name": self.undo or "Nothing to undo", "enabled": bool(self.undo)}]
 
-    def launch(self, executable, path, background=False):
-        self.calls.append(("launch", Path(path).name) + (("background",) if background else ()))
+    def launch(self, executable, path, background=False, hidden=False):
+        flags = (("background",) if background else ()) + (("hidden",) if hidden else ())
+        self.calls.append(("launch", Path(path).name) + flags)
         return PID
 
     def send_to_back(self, hwnd):
@@ -295,3 +296,40 @@ def test_open_in_background_never_takes_focus(modeler, tmp_path, monkeypatch):
         ("launch", "bush.spm", "background"),
         ("send_to_back", opened["window_handle"]),
     ]
+
+
+def test_open_on_the_hidden_desktop_never_touches_the_users_windows(modeler, tmp_path, monkeypatch):
+    executable = tmp_path / "SpeedTree_Modeler.exe"
+    executable.write_bytes(b"fixture; never launched")
+    monkeypatch.setenv("DCC_MCP_SPEEDTREE_EXECUTABLE", str(executable))
+    monkeypatch.setattr(live.time, "sleep", lambda _: None)
+
+    live.open_document(modeler.document, timeout_seconds=30, backend=modeler, hidden=True)
+
+    assert modeler.calls == [("launch", "bush.spm", "hidden")]
+
+
+@pytest.mark.skipif(not hasattr(__import__("ctypes"), "WinDLL"), reason="Windows only")
+def test_calls_about_a_hidden_modeler_run_on_a_thread_bound_to_its_desktop(monkeypatch):
+    import threading
+
+    from dcc_mcp_speedtree import live_win
+
+    seen = []
+
+    def bind(name):  # stands in for SetThreadDesktop
+        live_win._local.desktop = name
+
+    def windows(pid=None):
+        seen.append((threading.current_thread().name, getattr(live_win._local, "desktop", None)))
+        return []
+
+    monkeypatch.setattr(live_win, "_bind_thread", bind)
+    monkeypatch.setattr(live_win, "_top_windows", windows)
+    backend = live_win.WindowsBackend()
+    backend._hidden.add(PID)
+
+    assert backend.dialogs(PID, HWND) == []
+    assert backend.dialogs(PID + 1, HWND) == []
+    assert seen[0] == ("speedtree-hidden-desktop", live_win.HIDDEN_DESKTOP)
+    assert seen[1] == (threading.current_thread().name, None)
