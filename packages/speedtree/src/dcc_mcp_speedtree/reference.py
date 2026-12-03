@@ -219,3 +219,189 @@ def compare_views(views, output_dir, name="compare"):
         Image.fromarray(np.concatenate(panels, axis=axis)).save(path)
         paths[key] = str(path)
     return {"views": report, "images": paths}
+
+
+# --- reading a reference drawing -------------------------------------------------------
+def _trunk_trace(bark, foot_y, foot_x, top_y):
+    """Follow the trunk up from the foot, row by row, while it stays one piece.
+
+    Returns [(y, centre_x, width)] in pixels. Each edge is followed on its own: where
+    one swings outwards by more than a quarter of the trunk's width within six rows,
+    a limb joins and the trunk forks; above the root zone the trace stops there. It
+    also stops where the bark vanishes for a few rows (foliage)."""
+    np, _, _ = _libraries()
+    trace, centre, misses = [], foot_x, 0
+    height = foot_y - top_y
+    for y in range(foot_y, top_y, -1):
+        xs = np.where(bark[y])[0]
+        runs = np.split(xs, np.where(np.diff(xs) > 2)[0] + 1) if len(xs) else []
+        runs = [r for r in runs if r[0] - 3 <= centre <= r[-1] + 3]
+        if not runs:
+            misses += 1
+            if misses > 0.03 * height:
+                break
+            continue
+        misses = 0
+        left, right = int(runs[0][0]), int(runs[0][-1])
+        if foot_y - y > 0.12 * height and len(trace) > 6:
+            width = float(np.median([w for _, _, w in trace[-20:]]))
+            _, back_centre, back_width = trace[-6]
+            back_left, back_right = back_centre - back_width / 2, back_centre + back_width / 2
+            if back_left - left > 0.25 * width or right - back_right > 0.25 * width:
+                break  # a limb joins: the trunk forks here
+        centre = (left + right) / 2
+        trace.append((y, centre, right - left))
+    return trace
+
+
+def _clumps(light, height, offset, scale=4):
+    """Centres of the light leaf clusters: local maxima of light-leaf density over a
+    disc about one clump across (5% of the tree height), so touching clusters still
+    count separately."""
+    np, Image, ImageFilter = _libraries()
+    h, w = light.shape[0] // scale * scale, light.shape[1] // scale * scale
+    coarse = light[:h, :w].reshape(h // scale, scale, w // scale, scale).mean(axis=(1, 3))
+    radius = max(2, round(0.05 * height / scale))
+    blur = ImageFilter.BoxBlur(radius)
+    density = np.asarray(Image.fromarray((coarse * 255).astype(np.uint8)).filter(blur), float)
+    density /= 255
+    top = ImageFilter.MaxFilter(2 * radius + 1)
+    peaks = np.asarray(Image.fromarray((density * 255).astype(np.uint8)).filter(top), float)
+    peaks /= 255
+    found = []
+    for y, x in zip(*np.nonzero((density >= peaks - 1e-6) & (density > 0.35 * density.max()))):
+        if any((y - fy) ** 2 + (x - fx) ** 2 < (1.5 * radius) ** 2 for fy, fx, _ in found):
+            continue
+        found.append((int(y), int(x), float(density[y, x])))
+    clumps = []
+    for y, x, value in found:
+        y0, x0 = max(0, y - 2 * radius), max(0, x - 2 * radius)
+        area = coarse[y0 : y + 2 * radius + 1, x0 : x + 2 * radius + 1].sum() * scale * scale
+        clumps.append(
+            {
+                "centre": [
+                    round((x + 0.5) * scale + offset[0], 1),
+                    round((y + 0.5) * scale + offset[1], 1),
+                ],
+                "radius": round(float(min((area / np.pi) ** 0.5, 2.5 * radius * scale)), 1),
+                "density": round(value, 2),
+            }
+        )
+    clumps.sort(key=lambda c: c["centre"][1])
+    return clumps
+
+
+def _view_reading(rgb, offset):
+    np, Image, ImageFilter = _libraries()
+    background = _background(rgb)
+    masks = _masks(rgb, background)
+    tree, bark = _clean(masks["tree"]), _clean(masks["bark"], 3)
+    rows, bark_rows = np.where(tree.any(axis=1))[0], np.where(bark.any(axis=1))[0]
+    if len(rows) == 0 or len(bark_rows) == 0:
+        raise ReferenceError("No tree (or no bark) found against the background")
+    top, foot_y = int(rows[0]), int(bark_rows[-1])
+    height = foot_y - top
+    band = bark[int(foot_y - 0.10 * height) : int(foot_y - 0.04 * height) + 1]
+    foot_x = float(np.median(np.where(band)[1]))
+    trace = _trunk_trace(bark, foot_y, foot_x, top)
+    # the last rows before the fork already widen into the joining limb: trim them
+    middle = [w for y, _, w in trace if 0.15 * height < foot_y - y < 0.3 * height]
+    if middle:
+        usual = float(np.median(middle))
+        while (
+            len(trace) > 2 and foot_y - trace[-1][0] > 0.15 * height and trace[-1][2] > 1.15 * usual
+        ):
+            trace.pop()
+    step = max(1, len(trace) // 12)
+    trunk = [trace[i] for i in range(0, len(trace), step)]
+    if trace and trunk[-1] is not trace[-1]:
+        trunk.append(trace[-1])
+    # clumps: peaks of the light-leaf density, at least a clump radius apart
+    clumps = _clumps(masks["leaf_light"], height, offset)
+    return {
+        "background": [int(v) for v in background],
+        "foot": [round(foot_x + offset[0], 1), foot_y + offset[1]],
+        "top": top + offset[1],
+        "height_px": height,
+        "trunk": [
+            [round(float(c) + offset[0], 1), int(y) + offset[1], int(w)] for y, c, w in trunk
+        ],
+        "trunk_fork_height": round((foot_y - trace[-1][0]) / height, 3) if trace else 0.0,
+        "clumps": clumps,
+        "colours": _colours(rgb, masks),
+    }
+
+
+def _pair_by_height(front, side, tolerance):
+    """Match front and side items by height (y), nearest first, each used once."""
+    pairs, used = [], set()
+    candidates = sorted(
+        (
+            (abs(f["centre"][1] - s["centre"][1]), i, j)
+            for i, f in enumerate(front)
+            for j, s in enumerate(side)
+        ),
+    )
+    taken = set()
+    for gap, i, j in candidates:
+        if gap > tolerance or i in taken or j in used:
+            continue
+        taken.add(i)
+        used.add(j)
+        pairs.append((front[i], side[j]))
+    return pairs
+
+
+def analyze_views(views, tree_height=22.0):
+    """Read a front/side reference: foot, trunk centreline and widths, light-leaf
+    clumps and colours per view; with views labelled front and side, also a draft
+    skeleton (pixels, with origin and scale) pairing the two by height."""
+    if not isinstance(views, list) or not 1 <= len(views) <= 4:
+        raise ReferenceError("Give 1..4 views")
+    readings = {}
+    for view in views:
+        box = view.get("crop")
+        rgb = _load(view["reference"], box)
+        label = view.get("label", f"view {len(readings) + 1}")
+        readings[label] = _view_reading(rgb, (box[0], box[1]) if box else (0, 0))
+    result = {"views": readings}
+    if "front" in readings and "side" in readings:
+        front, side = readings["front"], readings["side"]
+        ground = round((front["foot"][1] + side["foot"][1]) / 2)
+        height = (front["height_px"] + side["height_px"]) / 2
+        units = round(tree_height / height, 5)
+        # trunk: pair the two traces by height, up to the lower fork
+        f_trunk = {y: (x, w) for x, y, w in front["trunk"]}
+        s_rows = sorted((y, x, w) for x, y, w in side["trunk"])
+        top = max(min(f_trunk), min(y for y, _, _ in s_rows))
+        f_pts = [(y, x, w) for y, (x, w) in sorted(f_trunk.items()) if y >= top]
+        trunk_front, trunk_side, widths = [], [], []
+        for y, x, w in sorted(f_pts, reverse=True):
+            nearest = min(s_rows, key=lambda r: abs(r[0] - y))
+            trunk_front.append([round(x), y])
+            trunk_side.append([round(nearest[1]), y])
+            t = (ground - y) / max(ground - top, 1)
+            widths.append([round(t, 3), round((w + nearest[2]) / 2)])
+        pairs = _pair_by_height(front["clumps"], side["clumps"], tolerance=0.12 * height)
+        result["skeleton_draft"] = {
+            "origin": {
+                "front_x": round(front["foot"][0]),
+                "side_x": round(side["foot"][0]),
+                "ground_y": ground,
+                "units_per_px": units,
+            },
+            "trunk": {"front": trunk_front, "side": trunk_side, "width": widths, "pair": "y"},
+            "clumps": [
+                {
+                    "front": [round(f["centre"][0]), round(f["centre"][1])],
+                    "side": [round(s["centre"][0]), round(s["centre"][1])],
+                    "size": round((f["radius"] + s["radius"]) / 2),
+                }
+                for f, s in pairs
+            ],
+            "unpaired_clumps": {
+                "front": [c for c in front["clumps"] if all(c is not f for f, _ in pairs)],
+                "side": [c for c in side["clumps"] if all(c is not s for _, s in pairs)],
+            },
+        }
+    return result

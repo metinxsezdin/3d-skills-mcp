@@ -21,7 +21,7 @@ def test_registered_contracts_preserve_read_only_hints_and_packaged_scripts(tmp_
         }
         assert server.load_skill("speedtree-official")
         actions = [a for a in server.list_actions("speedtree") if a.get("skill_name") in skills]
-        assert len(actions) == 36
+        assert len(actions) == 37
         action_names = {action["name"] for action in actions}
         assert {
             "speedtree_production__production_generate",

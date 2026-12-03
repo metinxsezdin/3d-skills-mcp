@@ -878,6 +878,70 @@
       "enforce_thread_affinity": true,
       "timeout_hint_secs": 30,
       "source_file": "scripts/compare_to_reference.py"
+    },
+    {
+      "name": "analyze_reference",
+      "description": "Read a reference tree drawing, view by view (label front/side, crop to cut a view and its labels out of a sheet): the trunk foot, tree top and height, the trunk's centreline and width from the foot up to where it forks, centres and radii of the light leaf clusters, and median colours. With a front and a side view it also drafts a skeleton (pixels; origin and units_per_px for tree_height scene units): the trunk paired by height and the clusters paired by height (check the pairing: heights alone can mismatch). Limbs are not traced. Needs the [compare] extra (Pillow, numpy).",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "views"
+        ],
+        "properties": {
+          "views": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "required": [
+                "reference"
+              ],
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "reference": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "crop": {
+                  "type": "array",
+                  "minItems": 4,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "tree_height": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1000,
+            "default": 22
+          }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "annotations": {
+        "read_only_hint": true,
+        "destructive_hint": false,
+        "idempotent_hint": true,
+        "open_world_hint": false
+      },
+      "execution": "sync",
+      "affinity": "any",
+      "enforce_thread_affinity": true,
+      "timeout_hint_secs": 30,
+      "source_file": "scripts/analyze_reference.py"
     }
   ]
 }

@@ -5,7 +5,7 @@ Image = pytest.importorskip("PIL.Image")
 ImageDraw = pytest.importorskip("PIL.ImageDraw")
 
 from dcc_mcp_speedtree.graph import GraphError  # noqa: E402
-from dcc_mcp_speedtree.node_tools import compare_to_reference  # noqa: E402
+from dcc_mcp_speedtree.node_tools import analyze_reference, compare_to_reference  # noqa: E402
 
 BACK = (156, 156, 156)
 
@@ -78,3 +78,47 @@ def test_missing_images_and_empty_views_are_errors(tmp_path):
     Image.new("RGB", (100, 100), BACK).save(blank)
     with pytest.raises(GraphError, match="No tree"):
         compare_to_reference([{"reference": str(blank), "render": str(blank)}], tmp_path)
+
+
+def drawing(path, foot_x, lean, clumps, size=(400, 400)):
+    """A trunk from (foot_x, 380) up to y 200, leaning `lean` px, then a limb fork;
+    light star clusters at the given centres."""
+    image = Image.new("RGB", size, BACK)
+    draw = ImageDraw.Draw(image)
+    for y in range(200, 381):
+        t = (380 - y) / 180
+        x = foot_x + lean * t
+        draw.line([(x - 20, y), (x + 20, y)], fill=(110, 75, 45))
+    draw.line([(foot_x + lean, 200), (foot_x + lean - 120, 140)], fill=(110, 75, 45), width=14)
+    draw.line([(foot_x + lean, 200), (foot_x + lean + 120, 150)], fill=(110, 75, 45), width=14)
+    for cx, cy in clumps:
+        draw.ellipse([cx - 24, cy - 24, cx + 24, cy + 24], fill=(180, 180, 70))
+    draw.ellipse([foot_x - 150, 40, foot_x + 150, 120], fill=(60, 75, 35))  # dark crown
+    image.save(path)
+    return str(path)
+
+
+def test_analyze_reads_the_trunk_and_clusters_and_drafts_a_skeleton(tmp_path):
+    front = drawing(tmp_path / "f.png", 200, 30, [(80, 140), (320, 150)])
+    side = drawing(tmp_path / "s.png", 210, -40, [(90, 135), (330, 152)])
+    result = analyze_reference(
+        [{"label": "front", "reference": front}, {"label": "side", "reference": side}],
+        tree_height=20,
+    )
+    read = result["views"]["front"]
+    # measured a little above the ground (4..10% of the height), on a leaning trunk
+    assert read["foot"][0] == pytest.approx(200, abs=6) and read["foot"][1] == 380
+    xs = {y: x for x, y, _ in read["trunk"]}
+    low, high = max(xs), min(xs)
+    assert xs[low] < xs[high]  # leans right going up
+    assert all(abs(w - 40) <= 3 for x, y, w in read["trunk"] if 260 < y < 360)
+    assert 0.4 < read["trunk_fork_height"] < 0.55  # forks at y 200 of a tree 340 tall
+    centres = sorted(tuple(c["centre"]) for c in read["clumps"])
+    assert len(centres) == 2
+    assert centres[0] == pytest.approx((80, 140), abs=6)
+    draft = result["skeleton_draft"]
+    assert draft["origin"]["front_x"] == pytest.approx(200, abs=6)
+    assert draft["origin"]["units_per_px"] == pytest.approx(20 / read["height_px"], rel=0.05)
+    assert len(draft["clumps"]) == 2
+    left = min(draft["clumps"], key=lambda c: c["front"][0])
+    assert left["side"][0] == pytest.approx(90, abs=6)  # paired by height

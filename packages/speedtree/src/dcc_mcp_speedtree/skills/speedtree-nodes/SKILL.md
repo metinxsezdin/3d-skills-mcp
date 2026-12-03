@@ -134,6 +134,14 @@ at that side of the crown; one built around +Y is seen edge-on from the side.
 `live_save`, `inspect_nodes` reports where every generated branch and leaf
 starts, which tells you where a limb really went and where to aim the camera.
 
+To start from a reference drawing, `analyze_reference` reads it: the trunk's
+foot, centreline and width profile up to the fork (measured from the bark, not
+guessed), the light leaf clusters, the colours, and with a front and a side view
+a draft skeleton (origin, scale, trunk paired by height, clusters paired by
+height). Trace the limbs yourself in both views and check the cluster pairing:
+heights alone can pair the wrong clusters. Use the colours for `create_texture`
+`leaf`/`ridges`.
+
 To match a reference drawing, capture the Modeler in the `front` orthographic
 view (and the side, see below), then `compare_to_reference` with one entry per
 view: it aligns render and reference at the trunk's foot and height and returns

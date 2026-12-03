@@ -169,3 +169,13 @@ def compare_to_reference(views, output_dir, name="compare"):
         return compare_views(views, output_dir, name)
     except ReferenceError as exc:
         raise GraphError(str(exc)) from exc
+
+
+def analyze_reference(views, tree_height=22.0):
+    """Read a front/side reference drawing; see reference.analyze_views."""
+    from .reference import ReferenceError, analyze_views
+
+    try:
+        return analyze_views(views, tree_height)
+    except ReferenceError as exc:
+        raise GraphError(str(exc)) from exc
