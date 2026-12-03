@@ -669,7 +669,7 @@
     },
     {
       "name": "create_texture",
-      "description": "Write a new stylized PNG. kind=streaks paints bark: base colour with darker accent and lighter highlight strokes, tiling. kind=gradient paints a leaf blade from base (stem) to accent (tip) with a highlight midrib. Colours are [r, g, b] in 0..1.",
+      "description": "Write a new stylized PNG; colours are [r, g, b] in 0..1. kind=streaks: bark strokes (base, darker accent, lighter highlight). kind=gradient: a leaf blade from base (stem) to accent (tip) with a highlight midrib. kind=leaf: a cel-painted leaflet in base, graded to the tip, with a thin dark accent rim along the blade outline (profile: half widths stem to tip; give the leaf mesh the same outline) and a faint highlight midrib. kind=ridges: tiling bark of `density` broad flowing strands in base with accent grooves and a highlight light band. leaf and ridges can also write a matching normal map to normal_path (use it as the material's normal_texture). Row 0 is the leaf tip.",
       "input_schema": {
         "type": "object",
         "required": [
@@ -687,7 +687,9 @@
             "type": "string",
             "enum": [
               "streaks",
-              "gradient"
+              "gradient",
+              "leaf",
+              "ridges"
             ]
           },
           "base": {
@@ -753,6 +755,27 @@
             "minimum": 0,
             "maximum": 0.5,
             "default": 0.03
+          },
+          "normal_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "normal_strength": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 10,
+            "default": 1
+          },
+          "profile": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 129,
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
           }
         },
         "additionalProperties": false

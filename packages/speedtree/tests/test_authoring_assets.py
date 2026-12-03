@@ -120,9 +120,55 @@ def test_gradient_runs_from_stem_at_the_bottom_to_tip_at_the_top(tmp_path):
     assert middle[2] > 150  # the midrib is drawn in the highlight colour
 
 
+def test_painted_leaf_fills_its_outline_with_a_rim_and_writes_a_normal_map(tmp_path):
+    base, rim = [0.7, 0.7, 0.3], [0.2, 0.2, 0.1]
+    made = create_texture(
+        tmp_path / "leaf.png",
+        "leaf",
+        base,
+        rim,
+        width=64,
+        height=128,
+        normal_path=tmp_path / "leaf_n.png",
+    )
+    assert made["normal_path"].endswith("leaf_n.png")
+    _, _, rows = pixels(tmp_path / "leaf.png")
+    _, _, normals = pixels(tmp_path / "leaf_n.png")
+    middle = rows[64][32 * 3 : 33 * 3]
+    assert abs(middle[0] - 0.7 * 255) < 40 and middle[2] < middle[0]  # the leaf colour
+    assert rows[64][0:3] == bytes([51, 51, 26])  # outside the outline: the rim colour
+    stem, tip = rows[-1][32 * 3 : 33 * 3], rows[2][32 * 3 : 33 * 3]
+    assert tip[0] > stem[0]  # lighter towards the tip (row 0 is the tip)
+    flat = normals[64][0:3]  # beyond the blade the surface is flat: (0, 0, 1)
+    assert flat == bytes([128, 128, 255])
+    left, right = normals[64][20 * 3], normals[64][44 * 3]
+    assert left < 128 < right or right < 128 < left  # the dome leans the two halves apart
+
+
+def test_ridges_tile_and_carry_a_normal_map(tmp_path):
+    create_texture(
+        tmp_path / "bark.png",
+        "ridges",
+        [0.45, 0.33, 0.24],
+        width=64,
+        height=64,
+        density=4,
+        normal_path=tmp_path / "bark_n.png",
+    )
+    _, _, rows = pixels(tmp_path / "bark.png")
+    _, _, normals = pixels(tmp_path / "bark_n.png")
+    assert len(rows) == 64 and len(normals) == 64
+    tones = {row[i : i + 3] for row in rows for i in range(0, len(row), 3)}
+    assert len(tones) > 20  # shaded ridges, not flat tones
+    assert max(abs(a - b) for a, b in zip(rows[0], rows[-1])) < 60  # tiles vertically
+
+
 @pytest.mark.parametrize(
     "arguments",
     [
+        {"kind": "streaks", "base": [0, 0, 0], "normal_path": "n.png"},
+        {"kind": "leaf", "base": [0, 0, 0], "profile": [0.5]},
+        {"kind": "leaf", "base": [0, 0, 0], "normal_strength": 0},
         {"kind": "noise", "base": [0, 0, 0]},
         {"kind": "streaks", "base": [0, 0]},
         {"kind": "streaks", "base": [0, 0, 2]},

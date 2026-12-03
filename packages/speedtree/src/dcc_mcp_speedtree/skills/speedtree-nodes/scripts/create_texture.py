@@ -2,7 +2,19 @@ from dcc_mcp_core.skill import skill_entry, skill_error, skill_success
 
 from dcc_mcp_speedtree.textures import create_texture
 
-OPTIONS = ("accent", "highlight", "width", "height", "seed", "density", "waviness", "vein_width")
+OPTIONS = (
+    "accent",
+    "highlight",
+    "width",
+    "height",
+    "seed",
+    "density",
+    "waviness",
+    "vein_width",
+    "normal_path",
+    "normal_strength",
+    "profile",
+)
 
 
 @skill_entry
