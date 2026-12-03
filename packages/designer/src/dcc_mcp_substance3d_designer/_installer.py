@@ -242,10 +242,30 @@ def _batch_literal(value: str) -> str:
     return value.replace("%", "%%")
 
 
+def _python_path_entries(ctx: InstallContext) -> list:
+    """Import roots Designer needs on PYTHONPATH.
+
+    PYTHONPATH does not process ``.pth`` files, so an editable (``pip install -e``)
+    adapter is invisible through site-packages alone; add its source root too.
+    """
+    entries = [str(ctx.python_root)]
+    module = getattr(ctx, "adapter_module_path", None)
+    if module is not None:
+        source_root = Path(module).resolve().parent.parent
+        try:
+            inside = source_root.samefile(ctx.python_root)
+        except OSError:
+            inside = False
+        if not inside and str(source_root) not in entries:
+            entries.append(str(source_root))
+    return entries
+
+
 def _launcher_payload(ctx: InstallContext, *, platform_name: Optional[str] = None) -> bytes:
     plugin_root = str(ctx.plugin_path.parent)
-    python_root = str(ctx.python_root)
-    if (platform_name or os.name) == "nt":
+    nt = (platform_name or os.name) == "nt"
+    python_root = (";" if nt else ":").join(_python_path_entries(ctx))
+    if nt:
         host = _batch_literal(str(ctx.host_path))
         plugins = _batch_literal(plugin_root)
         site_packages = _batch_literal(python_root)

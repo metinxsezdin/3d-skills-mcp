@@ -31,7 +31,17 @@ def _is_link_or_junction(path: Path) -> bool:
 def _payload_entries(root: Path) -> Iterable[Path]:
     if not root.exists():
         return ()
-    return tuple(path for path in root.rglob("*") if path.is_file() or _is_link_or_junction(path))
+    return tuple(
+        path
+        for path in root.rglob("*")
+        if (path.is_file() or _is_link_or_junction(path)) and not _is_bytecode_cache(path)
+    )
+
+
+def _is_bytecode_cache(path: Path) -> bool:
+    # Designer's Python writes __pycache__/*.pyc next to the plugin when it imports it.
+    # Install and uninstall replace or remove the whole payload tree, so these are safe to ignore.
+    return path.parent.name == "__pycache__" and path.suffix == ".pyc" and not _is_link_or_junction(path)
 
 
 def load_and_validate_receipt(
