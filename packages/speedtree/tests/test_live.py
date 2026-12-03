@@ -50,9 +50,12 @@ class FakeModeler:
             return [{"name": "Save", "enabled": True}] if self.file_menu_reads > 2 else []
         return [{"name": self.undo or "Nothing to undo", "enabled": bool(self.undo)}]
 
-    def launch(self, executable, path):
-        self.calls.append(("launch", Path(path).name))
+    def launch(self, executable, path, background=False):
+        self.calls.append(("launch", Path(path).name) + (("background",) if background else ()))
         return PID
+
+    def send_to_back(self, hwnd):
+        self.calls.append(("send_to_back", hwnd))
 
     def invoke_menu(self, pid, hwnd, menu, item, wait_seconds=4.0):
         self.calls.append(f"{menu} > {item}")
@@ -276,3 +279,19 @@ def test_open_waits_until_the_modeler_answers_its_menus(modeler, tmp_path, monke
     assert modeler.calls == [("launch", "bush.spm")] and modeler.file_menu_reads == 3
     assert opened["document_path"] == str(modeler.document.resolve())
     assert live.revert(settle_seconds=0, backend=modeler)["document_identity"] == "full_path"
+
+
+def test_open_in_background_never_takes_focus(modeler, tmp_path, monkeypatch):
+    executable = tmp_path / "SpeedTree_Modeler.exe"
+    executable.write_bytes(b"fixture; never launched")
+    monkeypatch.setenv("DCC_MCP_SPEEDTREE_EXECUTABLE", str(executable))
+    monkeypatch.setattr(live.time, "sleep", lambda _: None)
+
+    opened = live.open_document(
+        modeler.document, timeout_seconds=30, backend=modeler, background=True
+    )
+
+    assert modeler.calls == [
+        ("launch", "bush.spm", "background"),
+        ("send_to_back", opened["window_handle"]),
+    ]

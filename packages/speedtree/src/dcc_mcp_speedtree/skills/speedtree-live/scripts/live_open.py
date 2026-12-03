@@ -4,9 +4,9 @@ from dcc_mcp_speedtree import live
 
 
 @skill_entry
-def main(path, timeout_seconds=180, **_kwargs):
+def main(path, timeout_seconds=180, background=False, **_kwargs):
     try:
-        result = live.open_document(path, timeout_seconds)
+        result = live.open_document(path, timeout_seconds, background=background)
     except live.LiveError as exc:
         payload = dict(exc.payload)
         error = payload.pop("error")

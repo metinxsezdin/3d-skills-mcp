@@ -33,6 +33,15 @@ _user.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 _user.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
 _user.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
 _user.PrintWindow.argtypes = [wintypes.HWND, wintypes.HDC, wintypes.UINT]
+_user.SetWindowPos.argtypes = [
+    wintypes.HWND,
+    wintypes.HWND,
+    ctypes.c_int,
+    ctypes.c_int,
+    ctypes.c_int,
+    ctypes.c_int,
+    wintypes.UINT,
+]
 _user.GetDC.argtypes = [wintypes.HWND]
 _user.GetDC.restype = wintypes.HDC
 _user.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
@@ -227,8 +236,21 @@ class WindowsBackend:
                 result.append({"process_id": pid, "window_handle": hwnd, "title": title})
         return result
 
-    def launch(self, executable, path):
-        return subprocess.Popen([str(executable), str(path)], cwd=str(Path(executable).parent)).pid
+    def launch(self, executable, path, background=False):
+        startup = None
+        if background:  # show the window without taking focus from the user
+            startup = subprocess.STARTUPINFO()
+            startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            startup.wShowWindow = 4  # SW_SHOWNOACTIVATE
+        return subprocess.Popen(
+            [str(executable), str(path)], cwd=str(Path(executable).parent), startupinfo=startup
+        ).pid
+
+    def send_to_back(self, hwnd):
+        """Put the window under every other window without activating it. PrintWindow
+        still captures it there."""
+        # HWND_BOTTOM; SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
+        _user.SetWindowPos(hwnd, 1, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
 
     def documents(self, hwnd):
         api, uia = _uia()

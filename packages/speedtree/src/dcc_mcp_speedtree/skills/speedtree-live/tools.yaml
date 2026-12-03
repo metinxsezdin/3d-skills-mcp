@@ -30,7 +30,7 @@ tools:
     additionalProperties: false
   output_schema: {type: object}
 - name: live_open
-  description: Start a new Modeler on an SPM project and wait until it shows it. Later live calls on that instance know the full document path.
+  description: Start a new Modeler on an SPM project and wait until it shows it (background=true keeps it behind the user's windows). Later live calls on that instance know the full document path.
   source_file: scripts/live_open.py
   execution: sync
   affinity: any
@@ -43,6 +43,7 @@ tools:
     properties:
       path: {type: string, minLength: 1, maxLength: 4096}
       timeout_seconds: {type: integer, minimum: 10, maximum: 600, default: 180}
+      background: {type: boolean, default: false, description: "Start without taking focus and keep the Modeler under the user's windows; screenshots still work."}
     additionalProperties: false
   output_schema: {type: object}
 - name: live_apply
