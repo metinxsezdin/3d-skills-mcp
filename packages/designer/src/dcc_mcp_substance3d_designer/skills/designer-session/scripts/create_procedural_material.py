@@ -73,7 +73,7 @@ def main(
     from sd.api.sbs.sdsbscompgraph import SDSBSCompGraph
     from sd.api.sdapplication import SDApplicationPath
     from sd.api.sdbasetypes import ColorRGBA, float2, int2
-    from sd.api.sdproperty import SDPropertyCategory
+    from sd.api.sdproperty import SDPropertyCategory, SDPropertyInheritanceMethod
     from sd.api.sdtypestruct import SDTypeStruct
     from sd.api.sdtypeusage import SDTypeUsage
     from sd.api.sdvaluearray import SDValueArray
@@ -92,6 +92,10 @@ def main(
     graph = SDSBSCompGraph.sNew(package)
     graph.setIdentifier(identifier)
     power = int(math.log2(resolved_resolution))
+    # A new graph's $outputsize is relative to its parent; without Absolute the log2 value is
+    # added to the parent size and clamps at 8192 px.
+    size_property = graph.getPropertyFromId("$outputsize", SDPropertyCategory.Input)
+    graph.setPropertyInheritanceMethod(size_property, SDPropertyInheritanceMethod.Absolute)
     graph.setInputPropertyValueFromId("$outputsize", SDValueInt2.sNew(int2(power, power)))
 
     grid = GraphGrid.sGetFirstLevelSize()

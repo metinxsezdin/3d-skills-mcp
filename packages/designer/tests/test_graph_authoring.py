@@ -240,3 +240,59 @@ def test_separate_pbr_rejects_invalid_inputs_without_host_mutation(tmp_path, ext
     assert message in result["error"]
     assert not (tmp_path / "new").exists()
     assert not (tmp_path / "maps").exists()
+
+
+@pytest.mark.parametrize("resolution", [256, 512, 2048])
+def test_procedural_material_sets_absolute_output_size(tmp_path, monkeypatch, resolution):
+    """A new graph's $outputsize is relative to its parent; Designer clamps the sum at 8192 px."""
+    import sys
+    from types import ModuleType, SimpleNamespace
+    from unittest.mock import MagicMock
+
+    module = _load_script()
+    graph = MagicMock()
+    size_property = object()
+    graph.getPropertyFromId.return_value = size_property
+    application = MagicMock()
+    sd = ModuleType("sd")
+    sd.getContext = lambda: SimpleNamespace(getSDApplication=lambda: application)
+    monkeypatch.setitem(sys.modules, "sd", sd)
+    absolute = object()
+    members = {
+        "sd.api.sbs.sdsbscompgraph": {"SDSBSCompGraph": SimpleNamespace(sNew=lambda _: graph)},
+        "sd.api.sdapplication": {"SDApplicationPath": SimpleNamespace(DefaultResourcesDir=1)},
+        "sd.api.sdbasetypes": {"ColorRGBA": MagicMock(), "float2": lambda x, y: (x, y), "int2": lambda x, y: (x, y)},
+        "sd.api.sdproperty": {
+            "SDPropertyCategory": SimpleNamespace(Input="input", Output="output"),
+            "SDPropertyInheritanceMethod": SimpleNamespace(Absolute=absolute),
+        },
+        "sd.api.sdtypestruct": {"SDTypeStruct": MagicMock()},
+        "sd.api.sdtypeusage": {"SDTypeUsage": MagicMock()},
+        "sd.api.sdvaluearray": {"SDValueArray": MagicMock()},
+        "sd.api.sdvaluecolorrgba": {"SDValueColorRGBA": MagicMock()},
+        "sd.api.sdvaluefloat": {"SDValueFloat": MagicMock()},
+        "sd.api.sdvalueint": {"SDValueInt": MagicMock()},
+        "sd.api.sdvalueint2": {"SDValueInt2": SimpleNamespace(sNew=lambda value: ("int2", value))},
+        "sd.api.sdvaluestruct": {"SDValueStruct": MagicMock()},
+        "sd.api.sdvalueusage": {"SDUsage": MagicMock(), "SDValueUsage": MagicMock()},
+        "sd.ui.graphgrid": {"GraphGrid": SimpleNamespace(sGetFirstLevelSize=lambda: 32)},
+    }
+    for name, attributes in members.items():
+        fake = ModuleType(name)
+        fake.__dict__.update(attributes)
+        monkeypatch.setitem(sys.modules, name, fake)
+
+    result = module.main(
+        package_path=str(tmp_path / "material.sbs"),
+        output_dir=str(tmp_path / "maps"),
+        resolution=resolution,
+        open_in_editor=False,
+    )
+
+    assert result["success"] is True
+    power = resolution.bit_length() - 1
+    calls = [(call[0], call.args) for call in graph.mock_calls]
+    absolute_call = ("setPropertyInheritanceMethod", (size_property, absolute))
+    size_call = ("setInputPropertyValueFromId", ("$outputsize", ("int2", (power, power))))
+    assert absolute_call in calls and size_call in calls
+    assert calls.index(absolute_call) < calls.index(size_call)
