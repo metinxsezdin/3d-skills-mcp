@@ -10,6 +10,7 @@ from dcc_mcp_core import DccServerOptions, HostExecutionBridge
 from dcc_mcp_core.server_base import DccServerBase
 
 from dcc_mcp_substance3d_painter.__version__ import __version__
+from dcc_mcp_substance3d_painter.painter_state import painter_version
 
 DEFAULT_PORT = 0
 SERVER_NAME = "dcc-mcp-substance3d-painter"
@@ -27,6 +28,9 @@ class SubstancePainterMcpServer(DccServerBase):
             port=port,
             server_name=SERVER_NAME,
             server_version=__version__,
+            # Install verification compares both with the receipt; Core never infers them.
+            adapter_version=__version__,
+            dcc_version=painter_version(),
             execution_bridge=HostExecutionBridge(dispatcher=host_dispatcher),
             enable_file_logging=True,
             enable_telemetry=True,
@@ -49,12 +53,7 @@ class SubstancePainterMcpServer(DccServerBase):
             raise RuntimeError("Painter diagnostics skill could not be loaded")
 
     def _version_string(self) -> str:
-        try:
-            import substance_painter  # Lazy import: provided by Painter.
-
-            return str(getattr(substance_painter, "version", "Substance 3D Painter"))
-        except Exception:
-            return "Substance 3D Painter"
+        return painter_version() or "Substance 3D Painter"
 
 
 def start_server(host_dispatcher: object, port: Optional[int] = None) -> SubstancePainterMcpServer:

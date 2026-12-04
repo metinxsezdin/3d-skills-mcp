@@ -9,6 +9,26 @@ from __future__ import annotations
 from typing import Any, Mapping, Optional
 
 
+def painter_version() -> Optional[str]:
+    """Painter's release as "major.minor.patch", or None outside Painter.
+
+    ``substance_painter.application.version_info()`` is the documented source;
+    the module has no ``version`` attribute, and ``version()`` is a display string
+    that the API asks callers not to parse.
+    """
+    try:
+        from substance_painter import application  # Lazy import: provided only by Painter.
+    except Exception:
+        return None
+    info = getattr(application, "version_info", None)
+    try:
+        parts = info() if callable(info) else None
+        numbers = [int(part) for part in tuple(parts)[:3]] if parts is not None else []
+    except Exception:
+        numbers = []
+    return ".".join(str(n) for n in numbers) if len(numbers) == 3 else None
+
+
 def enum_name(value: Any) -> str:
     return str(getattr(value, "name", value))
 

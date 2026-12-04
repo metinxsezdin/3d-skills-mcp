@@ -11,11 +11,12 @@ from dcc_mcp_core.skill import skill_entry, skill_success
 
 import dcc_mcp_substance3d_painter as adapter
 from dcc_mcp_substance3d_painter._installer import _observe_process_identity
+from dcc_mcp_substance3d_painter.painter_state import painter_version
 
 
 @skill_entry
 def main(**_kwargs):
-    import substance_painter  # Lazy import: provided only by Painter.
+    import substance_painter  # noqa: F401 - Lazy import: fails outside Painter.
 
     identity = _observe_process_identity(os.getpid())
     bootstrap = sys.modules.get("dcc_mcp_substance3d_painter_bootstrap")
@@ -25,7 +26,7 @@ def main(**_kwargs):
         "Substance 3D Painter main-thread dispatch is ready.",
         host_dispatch_ready=True,
         host="substance3d_painter",
-        version=str(getattr(substance_painter, "version", "unknown")),
+        version=painter_version() or "unknown",
         host_pid=os.getpid(),
         host_executable=identity["executable"],
         process_start_identity=identity["start_identity"],
