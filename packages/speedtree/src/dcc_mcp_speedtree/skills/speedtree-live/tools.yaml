@@ -1,0 +1,141 @@
+tools:
+- name: live_status
+  description: List running Modeler windows with their open document, open dialogs and whether GUI edits may be unsaved. Briefly opens the Edit menu to read the undo state.
+  source_file: scripts/live_status.py
+  execution: sync
+  affinity: any
+  enforce_thread_affinity: true
+  annotations: {read_only_hint: true, destructive_hint: false, idempotent_hint: true, open_world_hint: false}
+  timeout_hint_secs: 60
+  input_schema:
+    type: object
+    properties:
+      process_id: {type: integer, minimum: 1}
+    additionalProperties: false
+  output_schema: {type: object}
+- name: live_screenshot
+  description: Capture a Modeler window, 3D viewport included, to a PNG without bringing it to the foreground. The window must not be minimized.
+  source_file: scripts/live_screenshot.py
+  execution: sync
+  affinity: any
+  enforce_thread_affinity: true
+  annotations: {read_only_hint: true, destructive_hint: false, idempotent_hint: false, open_world_hint: false}
+  timeout_hint_secs: 60
+  input_schema:
+    type: object
+    properties:
+      process_id: {type: integer, minimum: 1}
+      output_path: {type: string, minLength: 1, maxLength: 4096}
+      scale: {type: number, minimum: 0.1, maximum: 1.0, default: 0.6}
+    additionalProperties: false
+  output_schema: {type: object}
+- name: live_open
+  description: Start a new Modeler on an SPM project and wait until it shows it. It runs on a hidden desktop by default (never shown, never takes focus); visible=true opens it on the user's desktop. Later live calls on that instance know the full document path.
+  source_file: scripts/live_open.py
+  execution: sync
+  affinity: any
+  enforce_thread_affinity: true
+  annotations: {read_only_hint: false, destructive_hint: false, idempotent_hint: false, open_world_hint: false}
+  timeout_hint_secs: 620
+  input_schema:
+    type: object
+    required: [path]
+    properties:
+      path: {type: string, minLength: 1, maxLength: 4096}
+      timeout_seconds: {type: integer, minimum: 10, maximum: 600, default: 180}
+      visible: {type: boolean, default: false, description: "Open the Modeler on the user's desktop. By default it runs on a hidden desktop, so it never appears or takes focus; every live tool and screenshot still works."}
+      background: {type: boolean, default: false, description: "With visible: start without taking focus and keep it under the user's windows (menu commands can still raise it)."}
+    additionalProperties: false
+  output_schema: {type: object}
+- name: live_apply
+  description: Apply edit_graph operations to the project file the Modeler has open, reload it there and return a screenshot. Keeps the previous file for live_undo. Reloading discards unsaved GUI edits, so it refuses while the Modeler has undo history unless discard_unsaved is true.
+  source_file: scripts/live_apply.py
+  execution: sync
+  affinity: any
+  enforce_thread_affinity: true
+  annotations: {read_only_hint: false, destructive_hint: true, idempotent_hint: false, open_world_hint: false}
+  timeout_hint_secs: 300
+  input_schema:
+    type: object
+    required: [path, operations]
+    properties:
+      path: {type: string, minLength: 1, maxLength: 4096}
+      operations:
+        type: array
+        minItems: 1
+        maxItems: 256
+        items: {type: object}
+      process_id: {type: integer, minimum: 1}
+      discard_unsaved: {type: boolean, default: false}
+      settle_seconds: {type: number, minimum: 0, maximum: 60, default: 3}
+    additionalProperties: false
+  output_schema: {type: object}
+- name: live_revert
+  description: Reload the project file from disk in the Modeler (File > Revert to saved, confirmed automatically) and return a screenshot. Discards unsaved GUI edits; refuses while the Modeler has undo history unless discard_unsaved is true.
+  source_file: scripts/live_revert.py
+  execution: sync
+  affinity: any
+  enforce_thread_affinity: true
+  annotations: {read_only_hint: false, destructive_hint: true, idempotent_hint: true, open_world_hint: false}
+  timeout_hint_secs: 240
+  input_schema:
+    type: object
+    properties:
+      process_id: {type: integer, minimum: 1}
+      path: {type: string, minLength: 1, maxLength: 4096}
+      discard_unsaved: {type: boolean, default: false}
+      settle_seconds: {type: number, minimum: 0, maximum: 60, default: 3}
+    additionalProperties: false
+  output_schema: {type: object}
+- name: live_undo
+  description: Restore the project file from before the most recent live_apply, reload it in the Modeler and return a screenshot.
+  source_file: scripts/live_undo.py
+  execution: sync
+  affinity: any
+  enforce_thread_affinity: true
+  annotations: {read_only_hint: false, destructive_hint: true, idempotent_hint: false, open_world_hint: false}
+  timeout_hint_secs: 300
+  input_schema:
+    type: object
+    properties:
+      path: {type: string, minLength: 1, maxLength: 4096}
+      process_id: {type: integer, minimum: 1}
+      discard_unsaved: {type: boolean, default: false}
+      settle_seconds: {type: number, minimum: 0, maximum: 60, default: 3}
+    additionalProperties: false
+  output_schema: {type: object}
+- name: live_save
+  description: Have the Modeler save its open project (File > Save) and confirm the file was rewritten. Use it to keep edits the user made in the GUI before a live_apply.
+  source_file: scripts/live_save.py
+  execution: sync
+  affinity: any
+  enforce_thread_affinity: true
+  annotations: {read_only_hint: false, destructive_hint: false, idempotent_hint: true, open_world_hint: false}
+  timeout_hint_secs: 180
+  input_schema:
+    type: object
+    properties:
+      process_id: {type: integer, minimum: 1}
+      path: {type: string, minLength: 1, maxLength: 4096}
+      settle_seconds: {type: number, minimum: 1, maximum: 120, default: 10}
+    additionalProperties: false
+  output_schema: {type: object}
+- name: live_capture_views
+  description: Capture the open project from the front and from the side for comparing with a front/side reference drawing (compare_to_reference). Both use the front orthographic view; for the side a hand-drawn trunk is turned -90 degrees (the whole drawn tree turns with it), otherwise the side orthographic view is used. Images are cut to the viewport background. The project file is restored and reloaded afterwards, so unsaved GUI edits are discarded; refuses while the Modeler has undo history unless discard_unsaved is true.
+  source_file: scripts/live_capture_views.py
+  execution: sync
+  affinity: any
+  enforce_thread_affinity: true
+  annotations: {read_only_hint: false, destructive_hint: true, idempotent_hint: true, open_world_hint: false}
+  timeout_hint_secs: 600
+  input_schema:
+    type: object
+    properties:
+      process_id: {type: integer, minimum: 1}
+      path: {type: string, minLength: 1, maxLength: 4096}
+      output_dir: {type: string, minLength: 1, maxLength: 4096}
+      discard_unsaved: {type: boolean, default: false}
+      settle_seconds: {type: number, minimum: 0, maximum: 60, default: 4}
+      ambient_occlusion: {type: boolean, default: false, description: "Run Tools > Render ambient occlusion before each capture. AO is not saved in the project; in Modeler 10.2 it made no visible difference to the viewport."}
+    additionalProperties: false
+  output_schema: {type: object}

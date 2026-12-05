@@ -1,0 +1,947 @@
+{
+  "tools": [
+    {
+      "name": "create_project",
+      "description": "Start a new SPM from an installed tree template; the default Games/Blank holds only the Tree generator. Build it up with edit_graph. Never overwrites an existing file.",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "output_path"
+        ],
+        "properties": {
+          "output_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "template": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "default": "Games/Blank"
+          },
+          "speedtree_root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "annotations": {
+        "read_only_hint": false,
+        "destructive_hint": false,
+        "idempotent_hint": false,
+        "open_world_hint": false
+      },
+      "execution": "sync",
+      "affinity": "any",
+      "enforce_thread_affinity": true,
+      "timeout_hint_secs": 30,
+      "source_file": "scripts/create_project.py"
+    },
+    {
+      "name": "inspect_graph",
+      "description": "Read generators, links, materials and meshes from a native SPM or STT file.",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "source_path"
+        ],
+        "properties": {
+          "source_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "annotations": {
+        "read_only_hint": true,
+        "destructive_hint": false,
+        "idempotent_hint": true,
+        "open_world_hint": false
+      },
+      "execution": "sync",
+      "affinity": "any",
+      "enforce_thread_affinity": true,
+      "timeout_hint_secs": 30,
+      "source_file": "scripts/inspect_graph.py"
+    },
+    {
+      "name": "inspect_properties",
+      "description": "Read stored scalar and curve component paths for one generator, addressed by ID or unique name. A generator has several hundred properties: pass query (words that must all appear in the property name, e.g. 'spine length' or 'gravity') to get only those.",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "source_path",
+          "node_id"
+        ],
+        "properties": {
+          "source_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "node_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "annotations": {
+        "read_only_hint": true,
+        "destructive_hint": false,
+        "idempotent_hint": true,
+        "open_world_hint": false
+      },
+      "execution": "sync",
+      "affinity": "any",
+      "enforce_thread_affinity": true,
+      "timeout_hint_secs": 30,
+      "source_file": "scripts/inspect_properties.py"
+    },
+    {
+      "name": "inspect_nodes",
+      "description": "Read where the Modeler placed every generated node (branch and leaf start points), per generator: count, min/max extent and up to 16 positions. Only a project saved by the Modeler (live_save) contains nodes; use it to check where limbs actually went and to aim set_view.",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "source_path"
+        ],
+        "properties": {
+          "source_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "annotations": {
+        "read_only_hint": true,
+        "destructive_hint": false,
+        "idempotent_hint": true,
+        "open_world_hint": false
+      },
+      "execution": "sync",
+      "affinity": "any",
+      "enforce_thread_affinity": true,
+      "timeout_hint_secs": 30,
+      "source_file": "scripts/inspect_nodes.py"
+    },
+    {
+      "name": "measure_spine_frames",
+      "description": "Measure the start frame of hand-drawn branches from a Modeler-saved project: each listed generator must have one node carrying the probe curve (edit_graph draw_spine probe: true) and a child leaf generator named 'Probe <generator name>' with ~40 leaves from 0 to 1. Returns per generator its start point, frame (rows = local axes in world space) and fit error (good: < 0.1). Pass start and frame to draw_spine.",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "source_path",
+          "node_ids"
+        ],
+        "properties": {
+          "source_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "node_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "annotations": {
+        "read_only_hint": true,
+        "destructive_hint": false,
+        "idempotent_hint": true,
+        "open_world_hint": false
+      },
+      "execution": "sync",
+      "affinity": "any",
+      "enforce_thread_affinity": true,
+      "timeout_hint_secs": 30,
+      "source_file": "scripts/measure_spine_frames.py"
+    },
+    {
+      "name": "discover_templates",
+      "description": "Discover installed generator and project templates without copying vendor assets.",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "speedtree_root"
+        ],
+        "properties": {
+          "speedtree_root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "annotations": {
+        "read_only_hint": true,
+        "destructive_hint": false,
+        "idempotent_hint": true,
+        "open_world_hint": false
+      },
+      "execution": "sync",
+      "affinity": "any",
+      "enforce_thread_affinity": true,
+      "timeout_hint_secs": 30,
+      "source_file": "scripts/discover_templates.py"
+    },
+    {
+      "name": "edit_graph",
+      "description": "Apply validated operations and write a new SPM or STT; the source is preserved. Operations: add, duplicate, remove, connect, disconnect, rename, set_hidden, set_property, set_curve, add_material, add_material_set, set_material, add_mesh, set_mesh, set_view. Generators are addressed by ID, by unique name, or by the alias given as node_id/new_id when they were added in the same call. See the skill notes for the fields of each operation.",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "source_path",
+          "output_path",
+          "operations"
+        ],
+        "properties": {
+          "source_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "output_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "operations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 256,
+            "items": {
+              "type": "object",
+              "required": [
+                "op"
+              ],
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "enum": [
+                    "add",
+                    "duplicate",
+                    "remove",
+                    "connect",
+                    "disconnect",
+                    "rename",
+                    "set_hidden",
+                    "set_property",
+                    "add_material",
+                    "set_material",
+                    "add_material_set",
+                    "add_mesh",
+                    "set_mesh",
+                    "set_curve",
+                    "set_view",
+                    "draw_spine"
+                  ]
+                },
+                "node_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "new_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "parent_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "source_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "target_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "template_node_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "template_path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "component": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "value": {},
+                "cascade": {
+                  "type": "boolean"
+                },
+                "hidden": {
+                  "type": "boolean"
+                },
+                "material": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "mesh": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                },
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "slot": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "group": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "members": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 16,
+                  "items": {
+                    "type": [
+                      "string",
+                      "object"
+                    ]
+                  }
+                },
+                "points": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 64,
+                  "description": "set_curve: [x, y] curve points; draw_spine: [x, y, z] world points from base to tip",
+                  "items": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 3,
+                    "items": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "color": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "two_sided": {
+                  "type": "boolean"
+                },
+                "color_texture": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "opacity_texture": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "normal_texture": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "gloss_texture": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "specular_texture": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "metallic_texture": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "subsurface_texture": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "subsurface_amount_texture": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "ao_texture": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "height_texture": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "azimuth": {
+                  "type": "number"
+                },
+                "elevation": {
+                  "type": "number"
+                },
+                "distance": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "target": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "background": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "sky"
+                      ]
+                    },
+                    {
+                      "type": "array",
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "items": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    }
+                  ]
+                },
+                "overlays": {
+                  "type": "boolean"
+                },
+                "ambient": {
+                  "type": "number"
+                },
+                "sun": {
+                  "type": "number"
+                },
+                "projection": {
+                  "type": "string",
+                  "enum": [
+                    "perspective",
+                    "front",
+                    "side",
+                    "top"
+                  ]
+                },
+                "start": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "frame": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "array",
+                    "minItems": 3,
+                    "maxItems": 3,
+                    "items": {
+                      "type": "number"
+                    }
+                  }
+                },
+                "percent": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "probe": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "annotations": {
+        "read_only_hint": false,
+        "destructive_hint": false,
+        "idempotent_hint": false,
+        "open_world_hint": false
+      },
+      "execution": "sync",
+      "affinity": "any",
+      "enforce_thread_affinity": true,
+      "timeout_hint_secs": 30,
+      "source_file": "scripts/edit_graph.py"
+    },
+    {
+      "name": "inspect_authoring_catalog",
+      "description": "Inventory every installed generator template type and stored property name; reports failures and does not imply full Modeler coverage.",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "speedtree_root"
+        ],
+        "properties": {
+          "speedtree_root": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "annotations": {
+        "read_only_hint": true,
+        "destructive_hint": false,
+        "idempotent_hint": true,
+        "open_world_hint": false
+      },
+      "execution": "sync",
+      "affinity": "any",
+      "enforce_thread_affinity": true,
+      "timeout_hint_secs": 30,
+      "source_file": "scripts/inspect_authoring_catalog.py"
+    },
+    {
+      "name": "create_leaf_mesh",
+      "description": "Write a new OBJ of leaves fanned around a stem like a rosette (or one leaf with leaves=1), growing along +Y from the origin. Leaf-shaped geometry needs no opacity texture. Embed it with the add_mesh operation of edit_graph.",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "output_path"
+        ],
+        "properties": {
+          "output_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "leaves": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64,
+            "default": 7
+          },
+          "length": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 100,
+            "default": 1.0
+          },
+          "width": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 100,
+            "default": 0.32
+          },
+          "spread": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 120,
+            "default": 55
+          },
+          "droop": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1,
+            "default": 0.15
+          },
+          "fold": {
+            "type": "number",
+            "minimum": -1,
+            "maximum": 1,
+            "default": 0.25
+          },
+          "point": {
+            "type": "number",
+            "minimum": 0.3,
+            "maximum": 2,
+            "default": 0.8
+          },
+          "segments": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 16,
+            "default": 5
+          },
+          "rings": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4,
+            "default": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "annotations": {
+        "read_only_hint": false,
+        "destructive_hint": false,
+        "idempotent_hint": false,
+        "open_world_hint": false
+      },
+      "execution": "sync",
+      "affinity": "any",
+      "enforce_thread_affinity": true,
+      "timeout_hint_secs": 30,
+      "source_file": "scripts/create_leaf_mesh.py"
+    },
+    {
+      "name": "create_texture",
+      "description": "Write a new stylized PNG; colours are [r, g, b] in 0..1. kind=streaks: bark strokes (base, darker accent, lighter highlight). kind=gradient: a leaf blade from base (stem) to accent (tip) with a highlight midrib. kind=leaf: a cel-painted leaflet in base, graded to the tip, with a thin dark accent rim along the blade outline (profile: half widths stem to tip; give the leaf mesh the same outline) and a faint highlight midrib. kind=ridges: tiling bark of `density` broad flowing strands in base with accent grooves and a highlight light band. leaf and ridges can also write a matching normal map to normal_path (use it as the material's normal_texture). Row 0 is the leaf tip.",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "output_path",
+          "kind",
+          "base"
+        ],
+        "properties": {
+          "output_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "streaks",
+              "gradient",
+              "leaf",
+              "ridges"
+            ]
+          },
+          "base": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "accent": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "highlight": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 8,
+            "maximum": 2048,
+            "default": 256
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 8,
+            "maximum": 2048,
+            "default": 512
+          },
+          "seed": {
+            "type": "integer",
+            "default": 1
+          },
+          "density": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32,
+            "default": 4
+          },
+          "waviness": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 0.5,
+            "default": 0.04
+          },
+          "vein_width": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 0.5,
+            "default": 0.03
+          },
+          "normal_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "normal_strength": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 10,
+            "default": 1
+          },
+          "profile": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 129,
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "annotations": {
+        "read_only_hint": false,
+        "destructive_hint": false,
+        "idempotent_hint": false,
+        "open_world_hint": false
+      },
+      "execution": "sync",
+      "affinity": "any",
+      "enforce_thread_affinity": true,
+      "timeout_hint_secs": 30,
+      "source_file": "scripts/create_texture.py"
+    },
+    {
+      "name": "compare_to_reference",
+      "description": "Compare Modeler captures with a reference drawing, view by view (e.g. front and side). Each view is cut to the tree, scaled to the same height and aligned at the trunk's foot; returns IoU (tree, bark, foliage), extents, trunk edges and widths at 5..30% of the height, the bark grooves' lean per height band for both (to match the trunk's twist), and median colours of bark and light/mid/dark leaves, and writes an overlay, a difference map (yellow both, red reference only, blue render only) and a side-by-side strip. Use reference_crop to cut one view (and its labels) out of a sheet. Needs the [compare] extra (Pillow, numpy).",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "views",
+          "output_dir"
+        ],
+        "properties": {
+          "views": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "required": [
+                "reference",
+                "render"
+              ],
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "reference": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "reference_crop": {
+                  "type": "array",
+                  "minItems": 4,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                "render": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "render_crop": {
+                  "type": "array",
+                  "minItems": 4,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "output_dir": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "default": "compare"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "annotations": {
+        "read_only_hint": false,
+        "destructive_hint": false,
+        "idempotent_hint": true,
+        "open_world_hint": false
+      },
+      "execution": "sync",
+      "affinity": "any",
+      "enforce_thread_affinity": true,
+      "timeout_hint_secs": 30,
+      "source_file": "scripts/compare_to_reference.py"
+    },
+    {
+      "name": "analyze_reference",
+      "description": "Read a reference tree drawing, view by view (label front/side, crop to cut a view and its labels out of a sheet): the trunk foot, tree top and height, the trunk's centreline and width from the foot up to where it forks, how its bark grooves lean per height band (twist: degrees from the trunk's axis, + = leaning right going up), centres and radii of the light leaf clusters, and median colours. With a front and a side view it also drafts a skeleton (pixels; origin and units_per_px for tree_height scene units): the trunk paired by height and the clusters paired by height (check the pairing: heights alone can mismatch). Limbs are not traced. Needs the [compare] extra (Pillow, numpy).",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "views"
+        ],
+        "properties": {
+          "views": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "items": {
+              "type": "object",
+              "required": [
+                "reference"
+              ],
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "reference": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "crop": {
+                  "type": "array",
+                  "minItems": 4,
+                  "maxItems": 4,
+                  "items": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "tree_height": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1000,
+            "default": 22
+          }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object"
+      },
+      "annotations": {
+        "read_only_hint": true,
+        "destructive_hint": false,
+        "idempotent_hint": true,
+        "open_world_hint": false
+      },
+      "execution": "sync",
+      "affinity": "any",
+      "enforce_thread_affinity": true,
+      "timeout_hint_secs": 30,
+      "source_file": "scripts/analyze_reference.py"
+    }
+  ]
+}
