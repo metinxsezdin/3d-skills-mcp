@@ -1,0 +1,38 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: ${{ matrix.package }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Python versions match the embedded interpreters the adapters run in.
+          - package: speedtree
+            python: "3.12"
+            install: '-e ".[test]" numpy pillow'
+          - package: designer
+            python: "3.13"
+            install: '-e ".[dev]"'
+          - package: painter
+            python: "3.13"
+            install: '-e ".[dev]"'
+    defaults:
+      run:
+        working-directory: packages/${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install ${{ matrix.install }}
+      - run: python -m ruff check .
+      - run: python -m ruff format --check .
+      - run: python -m pytest -q
