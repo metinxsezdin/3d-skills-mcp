@@ -68,3 +68,26 @@ def test_painter_version_is_none_without_a_usable_version_info(fake_painter):
 def test_painter_version_is_none_outside_painter(monkeypatch):
     monkeypatch.setitem(sys.modules, "substance_painter", None)
     assert painter_version() is None
+
+
+class _TextureSet:
+    def __init__(self, stacks):
+        self._stacks = stacks
+
+    def all_stacks(self):
+        return self._stacks
+
+
+def test_active_stack_falls_back_to_the_only_stack():
+    from dcc_mcp_substance3d_painter.painter_state import active_stack
+
+    def raising():
+        raise RuntimeError("No active stack")
+
+    only = object()
+    hidden = types.SimpleNamespace(get_active_stack=raising, all_texture_sets=lambda: [_TextureSet([only])])
+    assert active_stack(hidden) is only
+    two = types.SimpleNamespace(get_active_stack=raising, all_texture_sets=lambda: [_TextureSet([1, 2])])
+    assert active_stack(two) is None
+    active = object()
+    assert active_stack(types.SimpleNamespace(get_active_stack=lambda: active)) is active

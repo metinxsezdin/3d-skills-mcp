@@ -1,0 +1,136 @@
+tools:
+  - name: link_textures
+    description: >-
+      Bind texture files (for example maps a Substance Designer graph renders) to the
+      channels of a Painter fill layer and watch them: when a file changes on disk the
+      layer refreshes by itself. Creates the fill layer when layer_uid is omitted.
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [name, maps]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Link name; also the layer name when a layer is created, and the resource group.
+        maps:
+          type: object
+          minProperties: 1
+          description: >-
+            Channel to texture file, e.g. {"base_color": "C:/.../bark.png", "normal": "C:/.../bark_n.png"}.
+            Channels are Painter ChannelType names (BaseColor, Normal, Roughness, Metallic, AO,
+            Height, Opacity, Emissive, ...) or base_color, normal, roughness, metallic,
+            ambient_occlusion/ao, height, opacity, emissive.
+          additionalProperties:
+            type: string
+            minLength: 1
+        layer_uid:
+          type: integer
+          minimum: 0
+          description: Existing fill layer to bind; omit to create a new fill layer on top.
+        texture_set:
+          type: string
+          minLength: 1
+          maxLength: 256
+        stack:
+          type: string
+          maxLength: 256
+        interval_ms:
+          type: integer
+          minimum: 100
+          maximum: 60000
+          description: File poll interval for all links (default 500).
+    read_only: false
+    destructive: false
+    idempotent: false
+    execution: async
+    affinity: main
+    timeout_hint_secs: 120
+    source_file: scripts/link_textures.py
+    annotations:
+      read_only_hint: false
+      destructive_hint: false
+      idempotent_hint: false
+      open_world_hint: false
+    next-tools:
+      on-success: [painter_live__live_link_status]
+      on-failure: [painter_project__inspect_project]
+  - name: live_link_status
+    description: >-
+      Report live texture links (files, current resource versions, refresh counts), whether
+      the watcher runs, the refresh generation counter, and recent refresh events.
+    input_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        events:
+          type: integer
+          minimum: 0
+          maximum: 200
+          default: 20
+    read_only: true
+    destructive: false
+    idempotent: true
+    execution: async
+    affinity: main
+    timeout_hint_secs: 30
+    source_file: scripts/live_link_status.py
+    annotations:
+      read_only_hint: true
+      destructive_hint: false
+      idempotent_hint: true
+      open_world_hint: false
+  - name: refresh_live_links
+    description: >-
+      Refresh live-linked layers now: every changed file, or every bound file with force.
+      Use after writing files when you do not want to wait for the next poll.
+    input_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Only this link; omit for all.
+        force:
+          type: boolean
+          default: false
+    read_only: false
+    destructive: false
+    idempotent: true
+    execution: async
+    affinity: main
+    timeout_hint_secs: 120
+    source_file: scripts/refresh_live_links.py
+    annotations:
+      read_only_hint: false
+      destructive_hint: false
+      idempotent_hint: true
+      open_world_hint: false
+  - name: unlink_textures
+    description: Stop watching one live link (name) or all of them (all=true). Layers and textures stay.
+    input_schema:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 128
+        all:
+          type: boolean
+          default: false
+    read_only: false
+    destructive: false
+    idempotent: false
+    execution: async
+    affinity: main
+    timeout_hint_secs: 30
+    source_file: scripts/unlink_textures.py
+    annotations:
+      read_only_hint: false
+      destructive_hint: false
+      idempotent_hint: false
+      open_world_hint: false

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dcc_mcp_core.skill import skill_entry, skill_error, skill_success
 
+from dcc_mcp_substance3d_painter.painter_state import active_stack
+
 
 @skill_entry
 def main(resource_url: str, layer_name: str | None = None, **_kwargs):
@@ -15,7 +17,7 @@ def main(resource_url: str, layer_name: str | None = None, **_kwargs):
     if not project.is_open():
         return skill_error("No Painter project is open", "project.is_open() returned False")
 
-    stack = textureset.get_active_stack()
+    stack = active_stack(textureset)
     if stack is None:
         return skill_error("No active Painter texture-set stack", "textureset.get_active_stack() returned None")
 

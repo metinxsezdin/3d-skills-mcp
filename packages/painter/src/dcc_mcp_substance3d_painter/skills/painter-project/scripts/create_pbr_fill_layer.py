@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dcc_mcp_core.skill import skill_entry, skill_error, skill_success
 
-from dcc_mcp_substance3d_painter.painter_state import find_node, node_summary
+from dcc_mcp_substance3d_painter.painter_state import active_stack, find_node, node_summary
 
 
 def _unit_interval(value: float, label: str) -> float:
@@ -41,7 +41,7 @@ def main(
     except (TypeError, ValueError) as exc:
         return skill_error("Invalid PBR fill values", str(exc))
 
-    stack = textureset.get_active_stack()
+    stack = active_stack(textureset)
     if stack is None:
         return skill_error("No active Painter texture-set stack", "textureset.get_active_stack() returned None")
 

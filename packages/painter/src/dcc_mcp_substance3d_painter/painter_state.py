@@ -100,9 +100,28 @@ def stack_root_path(stack: Any) -> str:
     return str(stack)
 
 
+def active_stack(textureset: Any) -> Any:
+    """Return the active stack, or the project's only stack when Painter reports none.
+
+    On a hidden desktop Painter can lose its active texture set (``get_active_stack``
+    raises "No active stack") while the project still has exactly one stack to use.
+    """
+    try:
+        stack = textureset.get_active_stack()
+    except RuntimeError:
+        stack = None
+    if stack is not None:
+        return stack
+    try:
+        stacks = [item for texture_set in textureset.all_texture_sets() for item in texture_set.all_stacks()]
+    except (AttributeError, RuntimeError, TypeError):
+        return None
+    return stacks[0] if len(stacks) == 1 else None
+
+
 def resolve_stack(textureset: Any, texture_set_name: str | None = None, stack_name: str | None = None) -> Any:
     if texture_set_name is None and stack_name is None:
-        stack = textureset.get_active_stack()
+        stack = active_stack(textureset)
         if stack is None:
             raise ValueError("No active Painter texture-set stack")
         return stack

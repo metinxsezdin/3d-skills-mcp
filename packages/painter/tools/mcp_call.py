@@ -5,7 +5,10 @@
     python tools/mcp_call.py call <tool> '<json args>'
     python tools/mcp_call.py load <skill>
 
-The endpoint comes from the live registry entry of the running Painter, or --url.
+The endpoint is the registry entry of the Painter that tools/hidden_painter.py started
+(its PID is in ~/.dcc-mcp/substance3d_painter/hidden_session.json), or --pid / --url.
+It never falls back to "the newest Painter": the user may have their own Painter open,
+and calls must not land in it.
 """
 
 from __future__ import annotations
@@ -19,14 +22,29 @@ import urllib.request
 from pathlib import Path
 
 REGISTRY = Path.home() / ".dcc-mcp" / "registry-live" / "services.json"
+HIDDEN_SESSION = Path.home() / ".dcc-mcp" / "substance3d_painter" / "hidden_session.json"
 _ids = itertools.count(1)
 
 
-def endpoint() -> str:
+def hidden_pid() -> int:
+    try:
+        return int(json.loads(HIDDEN_SESSION.read_text(encoding="utf-8"))["pid"])
+    except (OSError, ValueError, KeyError, TypeError):
+        raise SystemExit(
+            "no hidden Painter session; start one with tools/hidden_painter.py start, or pass --pid/--url"
+        ) from None
+
+
+def endpoint(pid: int | None = None) -> str:
+    target = pid if pid is not None else hidden_pid()
     entries = json.loads(REGISTRY.read_text(encoding="utf-8"))
-    live = [e for e in entries if e.get("dcc_type") == "substance3d_painter"]
+    live = [
+        e
+        for e in entries
+        if e.get("dcc_type") == "substance3d_painter" and int(e.get("pid") or e.get("runtime_pid") or 0) == target
+    ]
     if not live:
-        raise SystemExit("no live Painter adapter in the registry")
+        raise SystemExit(f"no live Painter adapter with PID {target} in the registry")
     entry = max(live, key=lambda e: e.get("last_heartbeat", {}).get("secs_since_epoch", 0))
     return f"http://{entry['host']}:{entry['port']}/mcp"
 
@@ -120,6 +138,7 @@ def main(argv: list[str] | None = None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--url")
+    parser.add_argument("--pid", type=int, help="target this Painter PID instead of the hidden session")
     parser.add_argument("--load", action="append", default=[], help="skill to load first (repeatable)")
     sub = parser.add_subparsers(dest="cmd", required=True)
     p_list = sub.add_parser("list")
@@ -132,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
     p_load = sub.add_parser("load")
     p_load.add_argument("skill")
     args = parser.parse_args(argv)
-    client = Client(args.url or endpoint())
+    client = Client(args.url or endpoint(args.pid))
     # Skills load per MCP session, and every invocation opens a new session.
     for skill in args.load:
         res = client.call("load_skill", {"skill_name": skill})

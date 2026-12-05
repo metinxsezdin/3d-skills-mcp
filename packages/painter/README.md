@@ -150,6 +150,10 @@ Painter's real native primitives onto their pipeline domains:
 - **`painter-lighting`** — scene lighting. Painter has no light objects, so
   lighting is the image-based environment: environment map, exposure, and
   rotation.
+- **`painter-live`** — live texture links: bind image files (for example maps a
+  Substance Designer graph renders) to a fill layer's channels, and the layer
+  refreshes by itself when a file changes on disk. See
+  [docs/live-painter-findings.md](docs/live-painter-findings.md).
 
 Every mutation is confirmed by reading the value back from Painter before the
 tool reports success. Where Painter exposes no readback for a value, the tool
