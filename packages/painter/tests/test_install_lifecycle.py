@@ -308,6 +308,9 @@ def test_preflight_discovers_a_single_standard_painter_install(tmp_path, monkeyp
     host.parent.mkdir(parents=True)
     host.write_bytes(b"synthetic host")
     monkeypatch.setenv("ProgramFiles", str(tmp_path))
+    # Discovery also reads ProgramW6432, which still points at a real Program Files where
+    # Painter may be installed; leaving it set makes this machine-dependent.
+    monkeypatch.delenv("ProgramW6432", raising=False)
     monkeypatch.setenv("DCC_MCP_SUBSTANCE3D_PAINTER_VERSION", "12.0.1")
     monkeypatch.setenv("DCC_MCP_SUBSTANCE3D_PAINTER_PROFILE", str(tmp_path / "profile"))
 
