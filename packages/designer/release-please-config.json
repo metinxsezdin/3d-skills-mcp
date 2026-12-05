@@ -1,0 +1,24 @@
+{
+  "packages": {
+    ".": {
+      "release-type": "python",
+      "package-name": "dcc-mcp-substance3d-designer",
+      "changelog-path": "CHANGELOG.md",
+      "include-component-in-tag": false,
+      "extra-files": [
+        { "type": "toml", "path": "pyproject.toml", "jsonpath": "$.project.version" },
+        { "type": "generic", "path": "src/dcc_mcp_substance3d_designer/__version__.py" },
+        { "type": "generic", "path": "src/dcc_mcp_substance3d_designer/skills/designer-animation/SKILL.md" },
+        { "type": "generic", "path": "src/dcc_mcp_substance3d_designer/skills/designer-diagnostics/SKILL.md" },
+        { "type": "generic", "path": "src/dcc_mcp_substance3d_designer/skills/designer-offline/SKILL.md" },
+        { "type": "generic", "path": "src/dcc_mcp_substance3d_designer/skills/designer-dynamics/SKILL.md" },
+        { "type": "generic", "path": "src/dcc_mcp_substance3d_designer/skills/designer-effects/SKILL.md" },
+        { "type": "generic", "path": "src/dcc_mcp_substance3d_designer/skills/designer-lighting/SKILL.md" },
+        { "type": "generic", "path": "src/dcc_mcp_substance3d_designer/skills/designer-particles/SKILL.md" },
+        { "type": "generic", "path": "src/dcc_mcp_substance3d_designer/skills/designer-plugins/SKILL.md" },
+        { "type": "generic", "path": "src/dcc_mcp_substance3d_designer/skills/designer-session/SKILL.md" },
+        { "type": "generic", "path": "src/dcc_mcp_substance3d_designer/skills/designer-stylized/SKILL.md" }
+      ]
+    }
+  }
+}

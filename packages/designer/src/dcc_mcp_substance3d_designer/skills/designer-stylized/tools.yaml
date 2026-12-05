@@ -1,0 +1,346 @@
+tools:
+  - name: create_stylized_bark
+    description: Build an editable stylized-bark Designer graph (wavy ridges, painted light and shadow flanks, fine fibres) and render tileable BaseColor, Normal, Height and AO maps.
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [package_path, output_dir]
+      properties:
+        package_path:
+          type: string
+          description: Absolute .sbs path to save the graph package to.
+        output_dir:
+          type: string
+          description: Directory for the rendered PNG maps.
+        graph_identifier:
+          type: string
+          default: stylized_bark
+        resolution:
+          type: integer
+          enum: [256, 512, 1024, 2048]
+          default: 1024
+        strands:
+          type: integer
+          minimum: 1
+          maximum: 32
+          default: 6
+          description: Whole ridges across the tile (u direction).
+        fibres_per_strand:
+          type: integer
+          minimum: 0
+          maximum: 16
+          default: 5
+          description: Fine fibre grooves per ridge; 0 disables them.
+        waviness:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.12
+          description: Horizontal sway of the ridges, as a fraction of the tile width.
+        groove_width:
+          type: number
+          minimum: 0.02
+          maximum: 0.5
+          default: 0.35
+          description: Width of each ridge's sloped flank, as a fraction of one ridge; smaller gives flatter tops.
+        palette:
+          type: array
+          minItems: 5
+          maxItems: 5
+          description: Five RGB colours in 0..1 - groove, dark, mid, ridge, highlight - measured as luminance-percentile class medians of the reference bark.
+          items:
+            type: array
+            minItems: 3
+            maxItems: 3
+            items: {type: number, minimum: 0, maximum: 1}
+          default: [[0.21, 0.145, 0.094], [0.275, 0.2, 0.141], [0.345, 0.259, 0.184], [0.467, 0.357, 0.259], [0.604, 0.482, 0.357]]
+        tone_positions:
+          type: array
+          minItems: 5
+          maxItems: 5
+          items: {type: number, minimum: 0, maximum: 1}
+          default: [0.07, 0.27, 0.5, 0.76, 0.96]
+          description: Shade values where the palette colours sit. To match a reference, set them to the 7/27/50/76/96th percentiles of the returned Shade map.
+        light_side:
+          type: string
+          enum: [left, right]
+          default: left
+          description: Which flank of each ridge gets the painted light.
+        light_mix:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.5
+          description: Share of the light-facing term in the shade value (0 = height only).
+        normal_intensity:
+          type: number
+          minimum: 0
+          maximum: 50
+          default: 6
+        normal_format:
+          type: string
+          enum: [opengl, directx]
+          default: opengl
+        seed:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          default: 0
+        open_in_editor:
+          type: boolean
+          default: false
+    read_only: false
+    destructive: false
+    idempotent: false
+    execution: async
+    affinity: main
+    timeout_hint_secs: 300
+    source_file: scripts/create_stylized_bark.py
+    annotations:
+      read_only_hint: false
+      destructive_hint: false
+      idempotent_hint: false
+  - name: create_stylized_leaves
+    description: Build an editable painted-leaf Designer graph and render one BaseColor per colour variant (graded to the tip, thin dark rim, faint midrib) plus one shared OpenGL normal map. Row 0 is the leaf tip.
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [package_path, output_dir, colors]
+      properties:
+        package_path:
+          type: string
+          description: Absolute .sbs path to save the graph package to.
+        output_dir:
+          type: string
+          description: Directory for the rendered PNG maps.
+        colors:
+          type: object
+          description: Variant name -> RGB in 0..1; one BaseColor map per variant, written as <file_prefix><name>.png.
+          additionalProperties:
+            type: array
+            minItems: 3
+            maxItems: 3
+            items: {type: number, minimum: 0, maximum: 1}
+        width:
+          type: integer
+          enum: [128, 256, 512, 1024]
+          default: 256
+        height:
+          type: integer
+          enum: [128, 256, 512, 1024, 2048]
+          default: 512
+        profile:
+          type: array
+          minItems: 3
+          maxItems: 129
+          items: {type: number, minimum: 0, maximum: 1}
+          description: Blade half widths from stem to tip (max 1 = half of 0.96 in u). Defaults to dcc_mcp_speedtree.textures.LEAF_PROFILE; give the leaf mesh the same outline.
+        rim_color:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items: {type: number, minimum: 0, maximum: 1}
+          default: [0.243, 0.259, 0.094]
+        normal_intensity:
+          type: number
+          minimum: 0
+          maximum: 50
+          default: 4
+        file_prefix:
+          type: string
+          default: ""
+          description: Prefix for the written files; the normal map is <file_prefix>n.png.
+        debug:
+          type: boolean
+          default: false
+          description: Also write the intermediate v, |2u-1|, across and height maps.
+    read_only: false
+    destructive: false
+    idempotent: false
+    execution: async
+    affinity: main
+    timeout_hint_secs: 300
+    source_file: scripts/create_stylized_leaves.py
+    annotations:
+      read_only_hint: false
+      destructive_hint: false
+      idempotent_hint: false
+  - name: create_trunk_height
+    description: Build an editable trunk-lobe height graph and render one soft grayscale height map for geometric displacement - one broad lobe across U (wide crown, narrower crevice at u = 0/1, tiles in U), optionally twisted, swaying and fading along V (row 0 = top), carrying the stylized bark's ridges.
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [package_path, output_dir]
+      properties:
+        package_path:
+          type: string
+          description: Absolute .sbs path to save the graph package to.
+        output_dir:
+          type: string
+          description: Directory for the rendered PNG map.
+        resolution:
+          type: integer
+          enum: [256, 512, 1024, 2048]
+          default: 1024
+        crown_exponent:
+          type: number
+          minimum: 0.1
+          maximum: 4
+          default: 0.6
+          description: h(u) = ((1 - cos 2 pi u) / 2) ** crown_exponent; below 1 widens the crown and sharpens the crevice.
+        width_variation:
+          type: number
+          minimum: 0
+          maximum: 0.8
+          default: 0
+          description: Crevice width wandering along V, as the relative swing of crown_exponent.
+        twist:
+          type: number
+          minimum: -4
+          maximum: 4
+          default: 0
+          description: phase = u + twist * v, so the crevice drifts by -twist tiles from foot (v 0, bottom row) to top. A non-integer twist stops the map tiling in V.
+        wander:
+          type: number
+          minimum: 0
+          maximum: 0.25
+          default: 0.05
+          description: Sideways sway of the lobe along V, up to this fraction of the tile width.
+        undulation:
+          type: number
+          minimum: 0
+          maximum: 0.5
+          default: 0
+          description: Depth of a soft secondary undulation (two shallow off-centre dips per lobe).
+        softness_px:
+          type: number
+          minimum: 0
+          maximum: 128
+          default: 6
+          description: Blur half-width in pixels; displacement samples only at vertices, so soft maps work best.
+        ridge_mix:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.15
+          description: Depth of the stylized bark's ridges on the lobe, height = lobe * (1 - m + m * ridge); the crevice stays lowest (0 disables them).
+        ridge_strands:
+          type: integer
+          minimum: 1
+          maximum: 32
+          default: 6
+          description: Bark ridges across the tile; match create_stylized_bark strands.
+        ridge_groove_width:
+          type: number
+          minimum: 0.02
+          maximum: 0.5
+          default: 0.35
+        ridge_waviness:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.06
+        ridge_softness_px:
+          type: number
+          minimum: 0
+          maximum: 128
+          default: 30
+          description: Extra blur (pixels) on the ridge component only, so the narrow bark grooves become soft waves.
+        fade:
+          type: array
+          items:
+            type: array
+            items: {type: number, minimum: 0, maximum: 1}
+            minItems: 2
+            maxItems: 2
+          description: "[v, contrast] keys (v 0 = foot / bottom row, 1 = top), eased between keys; the map moves towards fade_to where contrast < 1."
+        fade_to:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.5
+        out_low:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0
+          description: Value of the crevice floor before the fade.
+        out_high:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 1
+          description: Value of the crown top before the fade.
+        seed:
+          type: integer
+          default: 0
+          description: Seed of the ridge noise (same as create_stylized_bark seed) and the sway phases.
+        file_name:
+          type: string
+          default: trunk_height
+          description: Written as <file_name>.png (letters, digits, '_' and '-').
+    read_only: false
+    destructive: false
+    idempotent: false
+    execution: async
+    affinity: main
+    timeout_hint_secs: 300
+    source_file: scripts/create_trunk_height.py
+    annotations:
+      read_only_hint: false
+      destructive_hint: false
+      idempotent_hint: false
+  - name: create_lobed_bark
+    description: Build an editable lobed-bark Designer graph and render a matched set on one layout, tiling in U and V - painted colour (stylized bark body, darker crevice band, lit and shaded crown flanks), an OpenGL normal from the crisp combined height, and a soft height for displacement. One broad lobe across U, crevice at u = 0/1.
+    input_schema:
+      type: object
+      additionalProperties: false
+      required: [package_path, output_dir]
+      properties:
+        package_path: {type: string, description: Absolute .sbs path to save the graph package to.}
+        output_dir: {type: string, description: Directory for the rendered PNG maps.}
+        resolution: {type: integer, enum: [256, 512, 1024, 2048], default: 1024}
+        file_prefix: {type: string, default: bark_lobed, description: "Writes <prefix>.png (colour), <prefix>_n.png and <prefix>_height.png."}
+        crown_exponent: {type: number, minimum: 0.1, maximum: 4, default: 0.6, description: "Lobe h(u) = ((1 - cos 2 pi u) / 2) ** crown_exponent."}
+        width_variation: {type: number, minimum: 0, maximum: 0.8, default: 0.35, description: Crevice width wandering along V (relative swing of crown_exponent).}
+        wander: {type: number, minimum: 0, maximum: 0.25, default: 0.02, description: Periodic sideways sway of the lobe along V (fraction of the tile width).}
+        undulation: {type: number, minimum: 0, maximum: 0.5, default: 0.06, description: Depth of a soft secondary undulation (two shallow off-centre dips per lobe).}
+        strands: {type: integer, minimum: 1, maximum: 32, default: 4, description: Bark ridges across the tile.}
+        fibres_per_strand: {type: integer, minimum: 0, maximum: 16, default: 5, description: Fine fibre grooves per ridge (normal only).}
+        waviness: {type: number, minimum: 0, maximum: 1, default: 0.06}
+        groove_width: {type: number, minimum: 0.02, maximum: 0.5, default: 0.35}
+        palette:
+          type: array
+          minItems: 5
+          maxItems: 5
+          items: {type: array, minItems: 3, maxItems: 3, items: {type: number, minimum: 0, maximum: 1}}
+          description: Bark body colours (groove, dark, mid, ridge, highlight); defaults to the calibrated round sd4.
+        tone_positions:
+          type: array
+          minItems: 5
+          maxItems: 5
+          items: {type: number, minimum: 0, maximum: 1}
+          description: Shade values of the palette colours; defaults to round sd4.
+        light_mix: {type: number, minimum: 0, maximum: 1, default: 0.5}
+        crevice_dark: {type: number, minimum: 0, maximum: 1, default: 0.45, description: Colour factor at the bottom of the crevice.}
+        crevice_width: {type: number, minimum: 0.02, maximum: 1, default: 0.4, description: Lobe height where the crevice darkening has eased out.}
+        highlight: {type: number, minimum: 0, maximum: 1, default: 0.45, description: Opacity of the painted highlight on the lit crown flank.}
+        shadow: {type: number, minimum: 0, maximum: 1, default: 0.15, description: Darkening of the opposite crown flank.}
+        light_side: {type: string, enum: [left, right], default: left, description: Screen side (-u = left) of the lit flank.}
+        height_ridge_mix: {type: number, minimum: 0, maximum: 1, default: 0.08, description: Share of the bark ridges in the displacement height, multiplied in.}
+        height_ridge_softness_px: {type: number, minimum: 0, maximum: 128, default: 16}
+        height_softness_px: {type: number, minimum: 0, maximum: 128, default: 6}
+        normal_intensity: {type: number, minimum: 0, maximum: 50, default: 6, description: Normal strength of the lobe and of the bark height (ridges + fibres) each, as in create_stylized_bark.}
+        seed: {type: integer, default: 0}
+        debug: {type: boolean, default: false, description: Also write the lobe slope, lobe, body and shade maps.}
+    read_only: false
+    destructive: false
+    idempotent: false
+    execution: async
+    affinity: main
+    timeout_hint_secs: 300
+    source_file: scripts/create_lobed_bark.py
+    annotations:
+      read_only_hint: false
+      destructive_hint: false
+      idempotent_hint: false
